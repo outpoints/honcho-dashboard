@@ -685,13 +685,12 @@ records. This optional collector setup is independent of chat evidence/provenanc
 
 ## Known quirks
 
-- **Peer rows query the DB per row on expand.** Each peer card lazy-loads its
-  message count, conclusion count, and conclusion list with one
-  `operator/db` query when the row expands — and peer rows default to expanded.
-  This is fine for the typical workspace (a handful of peers), but a workspace
-  with hundreds of peers will issue that many queries on load. If you point the
-  dashboard at such a workspace, switch to a batched page-level query
-  (`GROUP BY` peer) like `dbSessionStats` does.
+- **Peer lists read every page.** Peers, Chat, Context, Search, Conclusions,
+  Dreams, Messages and Sessions read a workspace's whole peer list, 100 peers
+  per request, so a workspace with thousands of peers costs tens of requests
+  the first time each of those pages opens. The Peers list reads its conclusion
+  counts and last-message times in one `operator/db` query for the whole list;
+  a peer row runs its own query only when you expand it, and rows start closed.
 - **Operator panels degrade without a DB connection.** Metrics Honcho's REST
   API doesn't expose — throughput chart, 52-week heatmap, db size/uptime,
   per-session message/token counts, per-task reasoning records, webhook

@@ -26,6 +26,7 @@ import { honcho as raw } from "@/lib/honcho/client";
 import { useActiveHonchoOptions, useActiveWorkspace } from "@/lib/honcho/config";
 import { formatApiError, invalidate, useHonchoQuery } from "@/lib/honcho/useQuery";
 import { getSdk } from "@/lib/honcho/sdk";
+import { listAllPeersRaw } from "@/lib/honcho/peerListing";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import { useHash } from "@/lib/nav";
@@ -73,18 +74,14 @@ export function PeersPage() {
     return workspaceId ? [workspaceId] : [];
   }, [workspaceFilter, workspaceId, wsList.data]);
 
-  // Fetch peers for each targeted workspace; merge into one list.
+  // Fetch every peer of each targeted workspace (all pages, non-creating); merge into one list.
   const peersKey = targetWorkspaces.length
     ? `sdk/peers/${targetWorkspaces.join(",")}`
     : null;
   const { data, error, isLoading, refetch } = useHonchoQuery<{ items: DecoratedPeer[] }>(
     peersKey,
     async (o) => {
-      const pages = await Promise.all(
-        targetWorkspaces.map((ws) =>
-          raw.peers.list(o, ws, { size: 100 }).then((p) => p.items),
-        ),
-      );
+      const pages = await Promise.all(targetWorkspaces.map((ws) => listAllPeersRaw(o, ws)));
       const seen = new Set<string>();
       const items: DecoratedPeer[] = [];
       for (const arr of pages) {

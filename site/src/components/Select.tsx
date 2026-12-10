@@ -42,6 +42,13 @@ const itemVariants = {
   exit: { opacity: 0 },
 };
 
+/**
+ * Only the rows the panel shows on open (max-h 320px fits about ten) stagger in.
+ * Later rows appear at once: at 20ms apart, the last of 187 peers stayed
+ * invisible for over three seconds after it was scrolled to.
+ */
+const STAGGERED_OPTIONS = 12;
+
 export function Select<T extends string = string>({
   value,
   onChange,
@@ -159,12 +166,12 @@ export function Select<T extends string = string>({
                     panelClassName,
                   )}
                 >
-                  {options.map((o) => {
+                  {options.map((o, i) => {
                     const selected = o.value === value;
                     return (
                       <motion.button
                         key={o.value}
-                        variants={itemVariants}
+                        variants={i < STAGGERED_OPTIONS ? itemVariants : undefined}
                         type="button"
                         role="option"
                         aria-selected={selected}

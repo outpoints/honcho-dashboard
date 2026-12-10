@@ -24,6 +24,7 @@ import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
 import { getSdk } from "@/lib/honcho/sdk";
 import { listAllScopes } from "@/lib/honcho/scopeListing";
 import { listAllSessions } from "@/lib/honcho/sessionListing";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { toApiPeer, toApiSession } from "@/lib/honcho/adapters";
 import type { ApiPeer, ApiSession } from "@/lib/honcho/types";
 import { cn } from "@/lib/utils";
@@ -105,7 +106,7 @@ function ChatSession() {
 
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/peers/list?chat` : null,
-    async (o) => ({ items: (await getSdk(o, workspaceId!).peers({ size: 100 })).items.map(toApiPeer) }),
+    async (o) => ({ items: (await listAllPeers(getSdk(o, workspaceId!))).map(toApiPeer) }),
   );
   const sessions = useHonchoQuery<{ items: ApiSession[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/sessions/list?chat` : null,

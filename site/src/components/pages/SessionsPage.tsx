@@ -27,6 +27,7 @@ import { getSdk } from "@/lib/honcho/sdk";
 import { useHonchoCapabilities } from "@/lib/honcho/useCapabilities";
 import type { HonchoCapabilityState } from "@/lib/honcho/capabilities";
 import { listAllSessions } from "@/lib/honcho/sessionListing";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { toApiSession, toApiPeer } from "@/lib/honcho/adapters";
 import type { ApiSession } from "@/lib/honcho/types";
 import type { HonchoClientOptions } from "@/lib/honcho/client";
@@ -145,9 +146,8 @@ export function SessionsPage() {
       targetWorkspaces.map(async (ws) => {
         const [sessions, peers] = await Promise.all([
           listAllSessions(getSdk(o, ws), { includeScopes }).then((items) => items.map((s) => toApiSession(s))),
-          getSdk(o, ws)
-            .peers({ size: 100 })
-            .then((p) => p.items.map((peer) => toApiPeer(peer)))
+          listAllPeers(getSdk(o, ws))
+            .then((items) => items.map((peer) => toApiPeer(peer)))
             .catch(() => []),
         ]);
         return { sessions, peers };

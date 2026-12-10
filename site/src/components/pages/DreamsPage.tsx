@@ -20,6 +20,7 @@ import type { HonchoCapabilityState } from "@/lib/honcho/capabilities";
 import { useListTotal } from "@/lib/honcho/useListTotal";
 import { useHonchoQuery, type QueryState } from "@/lib/honcho/useQuery";
 import { getSdk } from "@/lib/honcho/sdk";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { toApiPeer } from "@/lib/honcho/adapters";
 import type { ApiPeer } from "@/lib/honcho/types";
 import {
@@ -184,7 +185,7 @@ function DreamsSession() {
   );
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
     enabled ? `sdk/workspaces/${workspaceId}/peers/list?concl` : null,
-    async (o) => ({ items: (await getSdk(o, workspaceId!).peers({ size: 100 })).items.map(toApiPeer) }),
+    async (o) => ({ items: (await listAllPeers(getSdk(o, workspaceId!))).map(toApiPeer) }),
   );
 
   const items = list.data?.items ?? [];

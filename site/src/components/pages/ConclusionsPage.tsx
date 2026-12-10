@@ -27,6 +27,7 @@ import { getSdk } from "@/lib/honcho/sdk";
 import { toApiConclusion, toApiPeer } from "@/lib/honcho/adapters";
 import type { ApiConclusion, ApiPeer, Page } from "@/lib/honcho/types";
 import { listAllScopes } from "@/lib/honcho/scopeListing";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { conclusionSourceFilter, scopeOfObserver, type ConclusionSource } from "@/lib/honcho/scopeCopies";
 import { useTextHighlight } from "@/lib/textHighlight";
 import { cn } from "@/lib/utils";
@@ -134,7 +135,7 @@ function ConclusionsSession() {
 
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/peers/list?concl` : null,
-    async (o) => ({ items: (await getSdk(o, workspaceId!).peers({ size: 100 })).items.map(toApiPeer) }),
+    async (o) => ({ items: (await listAllPeers(getSdk(o, workspaceId!))).map(toApiPeer) }),
   );
 
   const items = results.data?.items ?? [];

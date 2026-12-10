@@ -18,6 +18,7 @@ import {
 import { getSdk } from "@/lib/honcho/sdk";
 import { listAllScopes } from "@/lib/honcho/scopeListing";
 import { listAllSessions } from "@/lib/honcho/sessionListing";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { toApiMessage, toApiPeer, toApiSession } from "@/lib/honcho/adapters";
 import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
 import { buildSearchFilters, describeSearchError } from "@/lib/honcho/searchFilters";
@@ -63,7 +64,7 @@ export function SearchPage() {
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/peers/list?native-search` : null,
     async (o) => ({
-      items: (await getSdk(o, workspaceId!).peers({ size: 100 })).items.map(toApiPeer),
+      items: (await listAllPeers(getSdk(o, workspaceId!))).map(toApiPeer),
     }),
   );
   const sessions = useHonchoQuery<{ items: ApiSession[] }>(

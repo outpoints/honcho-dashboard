@@ -10,6 +10,8 @@ import { Select } from "@/components/Select";
 import { honcho as raw } from "@/lib/honcho/client";
 import { useActiveHonchoOptions, useActiveWorkspace } from "@/lib/honcho/config";
 import { getSdk } from "@/lib/honcho/sdk";
+import { listAllPeers } from "@/lib/honcho/peerListing";
+import { listAllSessions } from "@/lib/honcho/sessionListing";
 import { toApiPeer, toApiSession } from "@/lib/honcho/adapters";
 import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
 import type { ApiPeer, ApiSession } from "@/lib/honcho/types";
@@ -268,13 +270,11 @@ export function MessagesPage() {
     workspaceId ? `sdk/messages-meta/${workspaceId}` : null,
     async (o) => {
       const [sessions, peers] = await Promise.all([
-        getSdk(o, workspaceId!)
-          .sessions({ size: 100, reverse: true })
-          .then((p) => p.items.map((s) => toApiSession(s)))
+        listAllSessions(getSdk(o, workspaceId!))
+          .then((items) => items.map((s) => toApiSession(s)))
           .catch(() => [] as ApiSession[]),
-        getSdk(o, workspaceId!)
-          .peers({ size: 100 })
-          .then((p) => p.items.map((peer) => toApiPeer(peer)))
+        listAllPeers(getSdk(o, workspaceId!))
+          .then((items) => items.map((peer) => toApiPeer(peer)))
           .catch(() => [] as ApiPeer[]),
       ]);
       return { sessions, peers };

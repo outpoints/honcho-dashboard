@@ -21,6 +21,7 @@ import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
 import { getSdk } from "@/lib/honcho/sdk";
 import { listAllScopes, listAllScopeSessions } from "@/lib/honcho/scopeListing";
 import { listAllSessions } from "@/lib/honcho/sessionListing";
+import { listAllPeers } from "@/lib/honcho/peerListing";
 import { toApiPeer, toApiPeerContext, toApiSession, toApiSessionContext } from "@/lib/honcho/adapters";
 import type { ApiPeer, ApiSession, ApiMessage } from "@/lib/honcho/types";
 import { cn } from "@/lib/utils";
@@ -102,7 +103,7 @@ export function ContextPage() {
 
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/peers/list?ctx` : null,
-    async (o) => ({ items: (await getSdk(o, workspaceId!).peers({ size: 100 })).items.map(toApiPeer) }),
+    async (o) => ({ items: (await listAllPeers(getSdk(o, workspaceId!))).map(toApiPeer) }),
   );
   const sessions = useHonchoQuery<{ items: ApiSession[] }>(
     workspaceId ? `sdk/workspaces/${workspaceId}/sessions/list?ctx` : null,
