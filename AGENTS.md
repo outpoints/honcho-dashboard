@@ -32,6 +32,8 @@ Every page talks to a real Honcho `v3` API. The product is mature: beyond a basi
 
 Routing is **hash-based inside `AppShell`** (`#/overview`, `#/workspaces`, …). Add new top-level screens by appending to `NAV_ITEMS` in `src/lib/data.ts`, adding a `RouteKey` in `src/types/honcho.ts`, and registering a page in `RENDER` inside `src/components/AppShell.tsx`. Don't switch to file-based routing without discussion — too much UI is wired through `AppShell`.
 
+A link can name its workspace with `ws` (`#/messages?ws=agents&session=…`; `src/lib/workspaceLink.ts`). `WorkspaceLinkGate` in `AppShell` holds the page back, selects the workspace, then takes `ws` out of the address with `location.replace`. It selects only a workspace the non-creating `workspaces/list` read returns, because an SDK read creates a missing workspace; keep that check for anything else that takes a workspace id from the address. Peers keeps `ws` as its own filter (`peerWorkspaceFilter.ts`), which pins without switching.
+
 ## Commands (run inside `site/`)
 
 | Command             | When to use                                  |

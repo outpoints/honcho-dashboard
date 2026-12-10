@@ -33,6 +33,7 @@ import { buildTitle, useAppendSectionToTitle } from "@/lib/title";
 import { ToastProvider } from "@/components/toast";
 import { ConfirmProvider } from "@/components/confirm";
 import { AuthGate } from "@/components/AuthGate";
+import { WorkspaceLinkGate } from "@/components/WorkspaceLinkGate";
 
 const RENDER: Record<RouteKey, React.ComponentType> = {
   overview: OverviewPage,
@@ -112,7 +113,9 @@ function AppShellContent() {
         {/* overflow-x-clip, not overflow-auto: the document scrolls, and a scroll container here
             would stop every position: sticky element inside the page from sticking. */}
         <main className="flex-1 min-w-0 p-3 sm:p-4 overflow-x-clip">
-          <Page />
+          <WorkspaceLinkGate>
+            <Page />
+          </WorkspaceLinkGate>
         </main>
       </div>
     </div>

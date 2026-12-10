@@ -497,6 +497,13 @@ Hash-based router inside `AppShell`, in sidebar order: `#/fleet`, `#/overview`, 
 `#/reasoning`, `#/dreams`, `#/context`, `#/chat`, `#/webhooks`, `#/integrations`, `#/config`.
 `#/fleet` is the default landing route.
 
+A link can name its workspace with `ws`, so a tool outside the dashboard can open a page in the
+right one: `#/messages?ws=<workspace>&session=<session id>` shows that session's messages
+whichever workspace the browser had selected. The dashboard switches to the workspace, opens the
+page and takes `ws` out of the address. It switches only to a workspace the instance lists; for
+any other it stays where it is and says so. On `#/peers`, `ws` is still that page's own filter
+and does not switch.
+
 ## Honcho version compatibility
 
 The dashboard preserves its established workspace, peer, session, message,
