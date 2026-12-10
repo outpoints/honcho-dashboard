@@ -11,7 +11,9 @@ import { useActiveHonchoOptions } from "@/lib/honcho/config";
 import { useHonchoCapabilities } from "@/lib/honcho/useCapabilities";
 import { useListTotal } from "@/lib/honcho/useListTotal";
 import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
+import { describeSearchError } from "@/lib/honcho/searchFilters";
 import type { ApiConclusion, ApiMessage } from "@/lib/honcho/types";
+import type { TotalKind } from "@/lib/honcho/listTotals";
 import {
   CONCLUSION_LEVELS,
   appendPage,
@@ -90,7 +92,7 @@ export function PeerConclusions({ workspaceId, peerId }: { workspaceId: string; 
   });
 
   // The list itself: newest first, ten at a time, appended on LOAD_MORE.
-  const [list, setList] = useState<{ key: string; items: ApiConclusion[]; total: number; page: number; loading: boolean; error?: unknown }>({
+  const [list, setList] = useState<{ key: string; items: ApiConclusion[]; total: number; totalKind?: TotalKind; page: number; loading: boolean; error?: unknown }>({
     key: "", items: [], total: 0, page: 0, loading: false,
   });
   const listKey = levelCounts.data ? `${base}/${level}/${perspective}/${text}` : null;
@@ -107,6 +109,7 @@ export function PeerConclusions({ workspaceId, peerId }: { workspaceId: string; 
         key,
         items: page === 1 ? result.items : appendPage(s.items, result.items),
         total: result.total,
+        totalKind: result.total_kind,
         page,
         loading: false,
       }));
@@ -339,7 +342,7 @@ export function PeerConclusions({ workspaceId, peerId }: { workspaceId: string; 
               </ul>
             </div>
               <div className="flex items-center justify-between gap-3 pt-2.5 text-[10px] text-text-muted">
-                <span className="tabular-nums">newest first · {shown.toLocaleString()} of {listTotal.format(list.total)}</span>
+                <span className="tabular-nums">newest first · {shown.toLocaleString()} of {listTotal.format(list.total, list.totalKind)}</span>
                 {shown < list.total ? (
                   <Button variant="ghost" size="sm" onClick={() => listKey && void loadPage(listKey, list.page + 1)} disabled={list.loading}>
                     {list.loading ? "LOADING…" : "LOAD_MORE"}
@@ -371,7 +374,7 @@ function MessageResults({ peerId, state, onBack }: { peerId: string; state: Mess
           {[0, 1, 2].map((i) => <div key={i} className="h-8 bg-border/40 animate-pulse" />)}
         </div>
       ) : state.error ? (
-        <p role="alert" className="text-[11px] text-red-400 break-words py-2">{formatApiError(state.error)}</p>
+        <p role="alert" className="text-[11px] text-red-400 break-words py-2">{describeSearchError(state.error, formatApiError)}</p>
       ) : !state.items?.length ? (
         <p className="text-[11px] text-text-muted py-3">No messages from {peerId} match &ldquo;{state.query}&rdquo;.</p>
       ) : (

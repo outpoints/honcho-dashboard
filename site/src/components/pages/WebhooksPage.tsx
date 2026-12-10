@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { PageHeader } from "@/components/PageHeader";
 import { Panel } from "@/components/Panel";
 import { StatusBar } from "@/components/StatusBar";
-import { Button, Chip, Field, StatTile, TextInput, RefreshButton } from "@/components/atoms";
+import { Button, Checkbox, Chip, Field, StatTile, TextInput, RefreshButton } from "@/components/atoms";
 import { Icon } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/toast";
@@ -14,6 +14,18 @@ import { useWriteActions } from "@/lib/writeActions";
 import { honcho } from "@/lib/honcho/client";
 import { useActiveHonchoOptions, useActiveWorkspace } from "@/lib/honcho/config";
 import { formatApiError, invalidate, useHonchoQuery } from "@/lib/honcho/useQuery";
+import { subscribableWebhookEvents } from "@/lib/honcho/capabilities";
+import { useHonchoCapabilities, useHonchoVersion } from "@/lib/honcho/useCapabilities";
+import {
+  ALL_EVENTS,
+  choiceOf,
+  choiceProblem,
+  describeChoice,
+  existingEndpoint,
+  webhookBody,
+  type WebhookEventChoice,
+} from "@/lib/honcho/webhookEvents";
+import type { ApiWebhookEndpoint } from "@/lib/honcho/types";
 import { useOperatorQuery } from "@/lib/operator/client";
 import type { WebhookStatsResult } from "@/lib/operator/db";
 import { cn } from "@/lib/utils";
@@ -24,8 +36,15 @@ export function WebhooksPage() {
   const { push } = useToast();
   const confirm = useConfirm();
   const { enabled: canWrite } = useWriteActions();
+  const { webhookEventTypes } = useHonchoCapabilities();
+  const subscriptions = webhookEventTypes === "available";
+  const openapi = useHonchoVersion().data;
+  const eventTypes = subscriptions ? subscribableWebhookEvents(openapi) : [];
   const [open, setOpen] = useState(false);
+  /** Set when the modal changes an existing endpoint's event types. */
+  const [editing, setEditing] = useState<ApiWebhookEndpoint | null>(null);
   const [url, setUrl] = useState("");
+  const [choice, setChoice] = useState<WebhookEventChoice>(ALL_EVENTS);
   const [busy, setBusy] = useState(false);
 
   const key = workspaceId ? `workspaces/${workspaceId}/webhooks` : null;
@@ -39,29 +58,57 @@ export function WebhooksPage() {
   const items = data?.items ?? [];
   const s = stats.data?.available ? stats.data : null;
 
+  const openCreate = () => {
+    setEditing(null);
+    setUrl("");
+    setChoice(ALL_EVENTS);
+    setOpen(true);
+  };
+
+  const openEdit = (endpoint: ApiWebhookEndpoint) => {
+    setEditing(endpoint);
+    setUrl(endpoint.url);
+    setChoice(choiceOf(endpoint.event_types));
+    setOpen(true);
+  };
+
   const create = async () => {
     if (!apiOpts || !workspaceId) return;
-    const trimmed = url.trim();
+    const trimmed = editing ? editing.url : url.trim();
     if (!/^https?:\/\//.test(trimmed)) {
       push({ type: "error", message: "URL must start with http:// or https://" });
       return;
     }
+    const problem = subscriptions ? choiceProblem(choice) : null;
+    if (problem) {
+      push({ type: "error", message: problem });
+      return;
+    }
+    const existing = editing ?? existingEndpoint(items, trimmed);
+    const receives = subscriptions ? describeChoice(choice) : "all Honcho events";
     const ok = await confirm({
-      title: "CREATE_WEBHOOK",
-      confirmLabel: "CREATE",
-      body: (
+      title: existing ? "UPDATE_WEBHOOK" : "CREATE_WEBHOOK",
+      confirmLabel: existing ? "UPDATE" : "CREATE",
+      body: existing ? (
+        <>
+          Endpoint <span className="text-accent font-mono break-all">{trimmed}</span> is already
+          registered. Change what it receives on the live instance to{" "}
+          <span className="text-text-primary">{receives}</span>?
+        </>
+      ) : (
         <>
           Register webhook endpoint <span className="text-accent font-mono break-all">{trimmed}</span>{" "}
-          on the live instance? It will receive all Honcho events.
+          on the live instance? It will receive <span className="text-text-primary">{receives}</span>.
         </>
       ),
     });
     if (!ok) return;
     setBusy(true);
     try {
-      await honcho.webhooks.create(apiOpts, workspaceId, { url: trimmed });
-      push({ type: "success", message: "Webhook created" });
+      await honcho.webhooks.create(apiOpts, workspaceId, webhookBody(trimmed, choice, subscriptions));
+      push({ type: "success", message: existing ? "Webhook updated" : "Webhook created" });
       setOpen(false);
+      setEditing(null);
       setUrl("");
       invalidate(`workspaces/${workspaceId}/webhooks`);
       refetch();
@@ -139,7 +186,7 @@ export function WebhooksPage() {
               }}
             />
             {canWrite ? (
-              <Button icon="plus" onClick={() => setOpen(true)} disabled={!workspaceId}>
+              <Button icon="plus" onClick={openCreate} disabled={!workspaceId}>
                 NEW_WEBHOOK
               </Button>
             ) : (
@@ -212,14 +259,27 @@ export function WebhooksPage() {
                     <Icon name="check" size={14} className="text-accent shrink-0" />
                     <div className="min-w-0 flex-1">
                       <span className="text-xs text-text-primary font-mono break-all">{w.url}</span>
-                      <div className="flex items-center gap-3 mt-1 text-[10px] text-text-muted">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[10px] text-text-muted">
                         <span className="font-mono">id: {w.id}</span>
                         <span className="flex items-center gap-1">
                           <Icon name="clock" size={10} /> created:{" "}
                           {new Date(w.created_at).toLocaleString()}
                         </span>
+                        {subscriptions ? (
+                          <span className="flex items-center gap-1">
+                            events:{" "}
+                            <span className={cn("text-text-primary", Array.isArray(w.event_types) && "font-mono")}>
+                              {describeChoice(choiceOf(w.event_types))}
+                            </span>
+                          </span>
+                        ) : null}
                       </div>
                     </div>
+                    {canWrite && subscriptions ? (
+                      <Button size="sm" variant="ghost" icon="filter" className="h-8" onClick={() => openEdit(w)} aria-label={`Edit event types for ${w.url}`}>
+                        EVENTS
+                      </Button>
+                    ) : null}
                     {canWrite ? (
                       <motion.button
                         whileHover={{ scale: 1.1 }}
@@ -296,7 +356,11 @@ export function WebhooksPage() {
           <Panel title="SELF_HOSTED_INFO">
             <div className="space-y-2 text-xs">
               <Bullet icon="external-link" label="Uses the selected instance credentials" />
-              <Bullet icon="webhook" label="Endpoints registered by URL (no per-event filter)" />
+              <Bullet
+                icon="webhook"
+                label={subscriptions ? "Endpoints registered by URL; each can pick its event types" : "Endpoints registered by URL (no per-event filter)"}
+              />
+              {subscriptions ? <Bullet icon="zap" label="TEST_EMIT reaches every endpoint, whatever it subscribes to" /> : null}
               <Bullet icon="warning" label="Honcho requires WEBHOOK_SECRET and a reachable public receiver" tone="warn" />
               <div className="mt-3 pt-3 border-t border-border space-y-0.5 text-[11px] text-text-muted">
                 <div>
@@ -324,7 +388,7 @@ export function WebhooksPage() {
       <StatusBar />
 
       <Modal
-        title="NEW_WEBHOOK"
+        title={editing ? "WEBHOOK_EVENTS" : "NEW_WEBHOOK"}
         open={open}
         onClose={() => setOpen(false)}
         footer={
@@ -332,30 +396,68 @@ export function WebhooksPage() {
             <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
               CANCEL
             </Button>
-            <Button variant="primary" onClick={create} disabled={busy}>
-              {busy ? "CREATING…" : "CREATE_WEBHOOK"}
+            <Button variant="primary" onClick={create} disabled={busy || (subscriptions && choiceProblem(choice) !== null)}>
+              {editing ? (busy ? "SAVING…" : "SAVE") : busy ? "CREATING…" : "CREATE_WEBHOOK"}
             </Button>
           </>
         }
       >
-        <Field
-          label="ENDPOINT_URL"
-          hint="HTTPS endpoint that will receive Honcho event POSTs. Honcho subscribes endpoints to all events (no per-event filter)."
-        >
-          <TextInput
-            placeholder="https://example.com/honcho/events"
-            value={url}
-            autoFocus
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !busy) create();
-            }}
-          />
-        </Field>
-        {!/^https?:\/\//.test(url.trim()) ? (
+        {editing ? (
+          <Field label="ENDPOINT_URL" hint="Honcho keys endpoints by URL, so saving registers this URL again with the event types below.">
+            <div className="w-full bg-void border border-border px-3 py-2 text-xs font-mono text-text-muted break-all">{editing.url}</div>
+          </Field>
+        ) : (
+          <Field
+            label="ENDPOINT_URL"
+            hint={
+              subscriptions
+                ? "HTTPS endpoint that will receive Honcho event POSTs. A URL that is already registered keeps its id and gets the event types below."
+                : "HTTPS endpoint that will receive Honcho event POSTs. This server subscribes endpoints to all events (no per-event filter)."
+            }
+          >
+            <TextInput
+              placeholder="https://example.com/honcho/events"
+              value={url}
+              autoFocus
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy) create();
+              }}
+            />
+          </Field>
+        )}
+        {!editing && !/^https?:\/\//.test(url.trim()) ? (
           <div className="px-3 py-2 bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 text-xs flex items-center gap-2">
             <Icon name="warning" size={12} /> A valid http(s) URL is required
           </div>
+        ) : null}
+        {subscriptions ? (
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-[10px] text-text-muted uppercase tracking-wider">EVENT_TYPES</legend>
+            <Checkbox
+              checked={choice.all}
+              onChange={(all) => setChoice((c) => ({ all, types: all ? [] : c.types.length ? c.types : eventTypes.slice(0, 1) }))}
+              disabled={busy}
+              label="ALL_EVENTS"
+              hint="Every event type, including ones a later Honcho adds."
+            />
+            {!choice.all
+              ? eventTypes.map((type) => (
+                  <Checkbox
+                    key={type}
+                    className="pl-6"
+                    checked={choice.types.includes(type)}
+                    disabled={busy}
+                    onChange={(on) =>
+                      setChoice((c) => ({ all: false, types: on ? [...c.types, type] : c.types.filter((t) => t !== type) }))
+                    }
+                    label={<span className="font-mono">{type}</span>}
+                  />
+                ))
+              : null}
+            {choiceProblem(choice) ? <p className="text-[11px] text-yellow-400">{choiceProblem(choice)}</p> : null}
+            <p className="text-[11px] text-text-muted">Test events from TEST_EMIT reach every endpoint.</p>
+          </fieldset>
         ) : null}
       </Modal>
     </div>
@@ -367,7 +469,7 @@ function Bullet({
   label,
   tone = "muted",
 }: {
-  icon: "external-link" | "webhook" | "warning";
+  icon: "external-link" | "webhook" | "warning" | "zap";
   label: string;
   tone?: "muted" | "warn";
 }) {

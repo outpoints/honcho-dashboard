@@ -61,13 +61,13 @@ Organized into four sections that mirror the sidebar.
 **Memory**
 
 - **Reasoning** — the deriver queue that builds peer representations: queued / processing / completed / failed tiles, expandable tasks with parsed and raw payloads, a task-type breakdown, and a config readout; filter by status / type, retry failed tasks, or schedule a dream.
-- **Dreams** — Honcho 3.6's Representation History, read as a diff. A summary line above the list says what needs a look on the loaded page (failed, possibly stuck, forgotten conclusions, changed peer cards, runs new since your last visit), and each count filters the list (`#/dreams?show=forgotten`). Runs that started together are grouped under their start time, one line each with `+added ~rewritten −forgotten` counts, so a conclusion lost outright never looks like a routine rewrite. A run shows its status only when it needs attention: failed, interrupted, running, or running far longer than the others (flagged as possibly stuck, with polling slowed), and changes of state are announced to screen readers. Open a run for its changes in risk order, FORGOTTEN, REWRITTEN, then ADDED (folded after five): a rewrite shows the new text over the old, each conclusion carries its level icon, its sources and INSPECT, and peer-card lines that changed value read as one change. A conclusion a later dream removed opens that dream with the conclusion marked, and every run has a copyable link (`#/dreams?run=<id>`). Filter by observer and observed peer. HOW_TO_READ explains the markers, levels, card, pruned and the stuck rule. A peer row's **DREAMS** opens its history. Requires Honcho 3.6.0+ and a workspace- or admin-level key.
+- **Dreams** — Honcho 3.6's Representation History, read as a diff. A summary line above the list says what needs a look on the loaded page (failed, possibly stuck, forgotten conclusions, changed peer cards, runs new since your last visit), and each count filters the list (`#/dreams?show=forgotten`). Runs that started together are grouped under their start time, one line each with `+added ~rewritten −forgotten` counts, so a conclusion lost outright never looks like a routine rewrite. A run shows its status only when it needs attention: failed, interrupted, running, or running far longer than the others (flagged as possibly stuck, with polling slowed), and changes of state are announced to screen readers. Open a run for its changes in risk order, FORGOTTEN, REWRITTEN, then ADDED (folded after five): a rewrite shows the new text over the old, each conclusion carries its level icon, its sources and INSPECT, and peer-card lines that changed value read as one change. A conclusion a later dream removed opens that dream with the conclusion marked, and every run has a copyable link (`#/dreams?run=<id>`). Filter by observer and observed peer, and on Honcho 3.7+ by the UTC days a run started. HOW_TO_READ explains the markers, levels, card, pruned and the stuck rule. A peer row's **DREAMS** opens its history. Requires Honcho 3.6.0+ and a workspace- or admin-level key.
 - **Context** — assemble LLM-ready context from a peer's card, conclusions, summaries, and messages, with a token budget, per-layer toggles, a live preview, and optional scope-backed representation/card recall.
 - **Chat** — memory-augmented dialectic chat with peer and workspace-wide modes, a mutually exclusive session/scope recall boundary, and a chosen reasoning level. Answers stream, with a typing indicator until the first words arrive (from Honcho 3.5 the answer usually arrives in one piece once Honcho has gathered its context); requested evidence arrives when the answer finishes. Opt into Honcho 3.2 evidence to inspect accessed conclusions, messages, tool calls, and the reasoning trace ID for each answer.
 
 **Setup**
 
-- **Webhooks** — register and remove webhook endpoints, queue a test event, and view event processing activity. Confirm delivery at your receiver; queue completion alone is not a delivery receipt. Honcho needs `WEBHOOK_SECRET` configured on its server and a reachable public receiver.
+- **Webhooks** — register and remove webhook endpoints, queue a test event, and view event processing activity. On Honcho 3.7+, each endpoint shows and can change the event types it receives. Confirm delivery at your receiver; queue completion alone is not a delivery receipt. Honcho needs `WEBHOOK_SECRET` configured on its server and a reachable public receiver.
 - **Integrations** — reference guides for connecting agents (MCP, Claude Code, and others) to Honcho, with config examples pre-filled with your live endpoint.
 - **Config** — manage multiple Honcho connections (stored in `localStorage`), test a connection, switch the active instance, flip the write-actions master toggle, and log out when a dashboard password is set.
 
@@ -86,7 +86,9 @@ Three layers, each with a single job:
 1. **`@honcho-ai/sdk` — native data flows.**
    Workspaces, peers, sessions, messages, conclusions queries, contexts, chat, queue
    status, dream scheduling, scopes, scope-aware recall, workspace chat, and search use
-   the SDK directly. The dashboard currently targets SDK 2.5.1+ (locked to 2.8.0).
+   the SDK directly. The dashboard currently targets SDK 2.5.1+ (locked to 2.11.0).
+   Searches use a separate client that never retries and outlasts Honcho's own search
+   time budget.
    See `site/src/lib/honcho/sdk.ts` for the per-(instance, workspace) client cache.
 
 2. **A thin raw client — only for verified SDK gaps.**
@@ -514,7 +516,7 @@ Features introduced by Honcho 3.1 are capability-gated:
 - Network failures and other ambiguous responses fail conservatively: 3.1-only
   controls remain disabled without affecting older dashboard workflows.
 
-The dashboard uses `@honcho-ai/sdk` 2.9.0 for **Honcho 3.2.1–3.6.1** while
+The dashboard uses `@honcho-ai/sdk` 2.11.0 for **Honcho 3.2.1–3.8.0** while
 retaining the existing 3.0.x/3.1 workflows and 3.2.0 evidence/provenance. Conclusion responses retain optional
 `source_ids` (parent conclusion IDs) and `times_derived` attribution, including
 semantic-search results. On verified 3.2+ servers, **INCLUDE_EVIDENCE** collects
@@ -610,6 +612,32 @@ refuses to start without them), the tenant-scoped message search indexes and the
 tenant's rows. The Reasoning page's token totals join messages by tenant and id,
 because 3.6 drops the index on message id alone. Upgrading from 3.5 runs 14
 migrations. Use 3.6.1, whose tenant migration no longer blocks reads and writes.
+
+Honcho 3.7.0 support is covered by the
+[3.7.0 compatibility and upgrade guide](docs/HONCHO_3_7_0_VALIDATION.md). Webhook
+endpoints show and change their event types, DREAMS filters by the days a run started,
+and copying a workspace sets each session member's join time so search from a peer's
+perspective finds the copied history. Search no longer retries a failed search and
+waits past Honcho's new 60-second search budget, explaining a 504 when it runs out.
+Features are detected from the server's schema like the 3.5 and 3.6 ones. Diagnostics
+knows the 3.7 schema head. Both 3.7 migrations are DDL only, but Honcho now names 3.7.0
+as the oldest image that runs against the new schema, so back up before upgrading: a
+rollback is a restore. Representation History is now kept until
+`DREAM_HISTORY_RETENTION_DAYS` is set.
+
+Honcho 3.8.0 support is covered by the
+[3.8.0 compatibility and upgrade guide](docs/HONCHO_3_8_0_VALIDATION.md). The
+dashboard moves to `@honcho-ai/sdk` 2.11.0 and reads each list page's new
+`total_kind`, so a background count shows as an estimate (**≈950,000**) and a bound
+as one (**151+**) instead of an exact-looking number. Diagnostics knows the 3.8 schema
+head and its five intermediate migrations. 3.7.0 stays the rollback floor.
+
+Honcho's experimental features are left out on purpose: auto workspaces and the
+ingest API (3.7), ingest suggestions and live sync, the conclusion graph, and the list
+of experimental features (3.8). Plastic Labs asks clients not to build on them until
+they are announced stable, so the dashboard has no page, option or request for them.
+A workspace's experimental `organizer` configuration is kept as it is when you save
+the workspace's settings.
 
 For the **server upgrade**, apply Honcho's Alembic migrations using its deployment
 procedure before starting the upgraded services. The 3.2 tag adds the

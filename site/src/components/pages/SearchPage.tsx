@@ -20,7 +20,7 @@ import { listAllScopes } from "@/lib/honcho/scopeListing";
 import { listAllSessions } from "@/lib/honcho/sessionListing";
 import { toApiMessage, toApiPeer, toApiSession } from "@/lib/honcho/adapters";
 import { formatApiError, useHonchoQuery } from "@/lib/honcho/useQuery";
-import { buildSearchFilters } from "@/lib/honcho/searchFilters";
+import { buildSearchFilters, describeSearchError } from "@/lib/honcho/searchFilters";
 import { orderSearchResults, type SearchOrder } from "@/lib/honcho/searchOrdering";
 import type { ApiMessage, ApiPeer, ApiSession } from "@/lib/honcho/types";
 import { useTextHighlight } from "@/lib/textHighlight";
@@ -139,7 +139,8 @@ export function SearchPage() {
     setBusy(true);
     setError(null);
     try {
-      const sdk = getSdk(apiOpts, workspaceId);
+      // No retry: a search that ran out of time would only run again.
+      const sdk = getSdk(apiOpts, workspaceId, "search");
       const options = { filters: built.filters, limit: Number(limit) };
       const found =
         scope === "scope"
@@ -159,7 +160,7 @@ export function SearchPage() {
         items,
       });
     } catch (err) {
-      setError(formatApiError(err));
+      setError(describeSearchError(err, formatApiError));
       setRun(null);
     } finally {
       setBusy(false);

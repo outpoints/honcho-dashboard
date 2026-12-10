@@ -14,6 +14,7 @@ import { useActiveHonchoOptions, useActiveWorkspace } from "@/lib/honcho/config"
 import { getSdk } from "@/lib/honcho/sdk";
 import { formatApiError, invalidate, useHonchoQuery } from "@/lib/honcho/useQuery";
 import { useListTotal } from "@/lib/honcho/useListTotal";
+import type { TotalKind } from "@/lib/honcho/listTotals";
 import { useHonchoCapabilities } from "@/lib/honcho/useCapabilities";
 import type { ApiPeer } from "@/lib/honcho/types";
 import { cardWarnings, readsInline, structureCard, type CardGroup, type StructuredCard } from "@/lib/peerCard";
@@ -73,6 +74,7 @@ function metadataPreview(meta: Record<string, unknown> | undefined): string | nu
 
 interface PeerOverview {
   sessions?: number;
+  sessionsKind?: TotalKind;
   messages?: number | null;
   card?: string[] | null;
   cardLoading: boolean;
@@ -84,7 +86,7 @@ interface PeerOverview {
 function usePeerOverview(peer: ApiPeer): PeerOverview {
   const base = `peers/${peer.workspace_id}/${peer.id}`;
   const sessions = useHonchoQuery(`${base}/sessions-total`, (o) =>
-    raw.peers.sessions(o, peer.workspace_id, peer.id, { size: 1 }).then((p) => p.total));
+    raw.peers.sessions(o, peer.workspace_id, peer.id, { size: 1 }).then((p) => ({ total: p.total, kind: p.total_kind })));
   const card = useHonchoQuery(`${base}/card`, (o) => raw.peers.card(o, peer.workspace_id, peer.id));
   const messages = useHonchoQuery(`operator/peer_detail/${peer.workspace_id}/${peer.id}`, async () => {
     const url = `/api/operator/db?view=peer_detail&limit=1&workspace_id=${encodeURIComponent(peer.workspace_id)}&peer_id=${encodeURIComponent(peer.id)}`;
@@ -92,7 +94,8 @@ function usePeerOverview(peer: ApiPeer): PeerOverview {
     return body.available ? body.messages ?? null : null;
   });
   return {
-    sessions: sessions.data,
+    sessions: sessions.data?.total,
+    sessionsKind: sessions.data?.kind,
     messages: messages.data,
     card: card.data,
     cardLoading: card.data === undefined && !card.error,
@@ -112,7 +115,7 @@ function PeerActions({ peer, overview, onEdit }: { peer: ApiPeer; overview: Peer
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button variant="outline" size="sm" icon="git-branch" onClick={() => go("sessions")}>
-        SESSIONS{overview.sessions !== undefined ? <>{" "}<span className="text-text-muted ml-1 tabular-nums">{listTotal.format(overview.sessions)}</span></> : null}
+        SESSIONS{overview.sessions !== undefined ? <>{" "}<span className="text-text-muted ml-1 tabular-nums">{listTotal.format(overview.sessions, overview.sessionsKind)}</span></> : null}
       </Button>
       <Button variant="outline" size="sm" icon="message-square" onClick={() => go("messages")}>
         MESSAGES{overview.messages != null ? <>{" "}<span className="text-text-muted ml-1 tabular-nums">{overview.messages.toLocaleString()}</span></> : null}
@@ -238,6 +241,7 @@ const count = (groups: CardGroup[]) => groups.reduce((n, g) => n + g.values.leng
  */
 function PeerProfile({ peer, overview, canWrite }: { peer: ApiPeer; overview: PeerOverview; canWrite: boolean }) {
   const apiOpts = useActiveHonchoOptions();
+  const { peerCardClearsHistory } = useHonchoCapabilities();
   const confirm = useConfirm();
   const { push } = useToast();
   const [editing, setEditing] = useState(false);
@@ -261,6 +265,12 @@ function PeerProfile({ peer, overview, canWrite }: { peer: ApiPeer; overview: Pe
         <>
           Overwrite the peer card for <span className="text-accent font-mono">{peer.id}</span> on the live instance
           ({next.length} line{next.length === 1 ? "" : "s"})?
+          {peerCardClearsHistory === "available" ? (
+            <span className="block mt-2 text-text-muted">
+              This Honcho also deletes the versions of this card that dreams recorded in Representation History, so
+              DREAMS can no longer show what the replaced lines said. The runs still note that they changed the card.
+            </span>
+          ) : null}
         </>
       ),
     });

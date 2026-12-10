@@ -31,5 +31,5 @@ export async function getDerived(sdk: Honcho, id: string, page: number, state: H
   const result = await sdk.conclusions.list({
     page, size: PROVENANCE_PAGE_SIZE, filters: { source_ids: { contains: id } },
   });
-  return { items: result.items.map(toApiConclusion), pages: result.pages, total: result.total };
+  return { items: result.items.map(toApiConclusion), pages: result.pages, total: result.total, total_kind: result.totalKind };
 }

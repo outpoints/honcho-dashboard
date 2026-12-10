@@ -99,8 +99,19 @@ function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-/** True when `/openapi.json` declares the model (and property, and description). */
-export function schemaHas(openapi: unknown, evidence: SchemaEvidence): boolean {
+/** A behavior named in an operation's description, for changes no model carries. */
+interface PathEvidence {
+  path: string;
+  method: "get" | "post" | "put" | "delete";
+  description: RegExp;
+}
+
+/** True when `/openapi.json` declares the model (and property, and description), or the operation describes the behavior. */
+export function schemaHas(openapi: unknown, evidence: SchemaEvidence | PathEvidence): boolean {
+  if ("path" in evidence) {
+    const operation = record(record(record(record(openapi)?.paths)?.[evidence.path])?.[evidence.method]);
+    return typeof operation?.description === "string" && evidence.description.test(operation.description);
+  }
   const model = record(record(record(record(openapi)?.components)?.schemas)?.[evidence.model]);
   if (!model) return false;
   if (!evidence.property) return true;
@@ -132,4 +143,72 @@ export type Honcho36Feature = keyof typeof HONCHO_36_FEATURES;
 export function honcho36Capability(openapi: unknown, rawVersion: string | undefined, feature: Honcho36Feature): HonchoCapabilityState {
   if (schemaHas(openapi, HONCHO_36_FEATURES[feature])) return "available";
   return capabilityAtVersion(rawVersion, [3, 6, 0]);
+}
+
+/**
+ * Honcho 3.7.0 features, detected the same way: schema evidence first (a
+ * main-branch build reports the last tag and may carry only some of these),
+ * then a released 3.7.0 or later.
+ */
+export const HONCHO_37_FEATURES = {
+  /** Webhook endpoints subscribe to event types (#1581). */
+  webhookEventTypes: { model: "WebhookEndpoint", property: "event_types" },
+  /** Write-only `joined_at` on a session-peer configuration (#1613). */
+  sessionJoinedAt: { model: "SessionPeerConfigInput", property: "joined_at" },
+  /** `filters` on `POST /dreams/list`, such as a `started_at` range (#1604). */
+  dreamListFilters: { model: "DreamRunList", property: "filters" },
+  /** Representation History is kept until a retention window is set (#1590). */
+  dreamHistoryKept: { model: "DreamRun", property: "pruned_at", description: /unset by default/i },
+  /** Setting a peer card deletes the cards dreams recorded for that pair (#1590). */
+  peerCardClearsHistory: {
+    path: "/v3/workspaces/{workspace_id}/peers/{peer_id}/card",
+    method: "put",
+    description: /Representation History/,
+  },
+} as const satisfies Record<string, SchemaEvidence | PathEvidence>;
+
+export type Honcho37Feature = keyof typeof HONCHO_37_FEATURES;
+
+export function honcho37Capability(openapi: unknown, rawVersion: string | undefined, feature: Honcho37Feature): HonchoCapabilityState {
+  if (schemaHas(openapi, HONCHO_37_FEATURES[feature])) return "available";
+  return capabilityAtVersion(rawVersion, [3, 7, 0]);
+}
+
+/** The only event type 3.7.0 lets an endpoint subscribe to. `test.event` reaches every endpoint. */
+const WEBHOOK_EVENT_TYPES_370 = ["queue.empty"] as const;
+
+/**
+ * Event types a webhook endpoint can subscribe to, as the server's
+ * `WebhookEndpointCreate.event_types` declares them (`const` or `enum` on the
+ * array items). Falls back to 3.7.0's list when the schema does not say.
+ */
+export function subscribableWebhookEvents(openapi: unknown): string[] {
+  const property = record(record(record(record(record(openapi)?.components)?.schemas)?.WebhookEndpointCreate)?.properties)?.event_types;
+  const variants = Array.isArray(record(property)?.anyOf) ? (record(property)!.anyOf as unknown[]) : [property];
+  const found = new Set<string>();
+  for (const variant of variants) {
+    const items = record(record(variant)?.items);
+    if (!items) continue;
+    if (typeof items.const === "string") found.add(items.const);
+    if (Array.isArray(items.enum)) for (const value of items.enum) if (typeof value === "string") found.add(value);
+  }
+  return found.size ? [...found] : [...WEBHOOK_EVENT_TYPES_370];
+}
+
+/**
+ * Honcho 3.8.0 features, detected the same way. 3.8's other additions (ingest
+ * suggestions and live sync, the conclusion graph, the list of experimental
+ * features) are experimental, and Plastic Labs asks clients not to build on
+ * them until they are announced stable, so they have no capability here.
+ */
+export const HONCHO_38_FEATURES = {
+  /** `total_kind` on every offset page says how to read `total`: exact, estimate, at least or at most (#1619). */
+  listTotalKinds: { model: "Page_Conclusion_", property: "total_kind" },
+} as const;
+
+export type Honcho38Feature = keyof typeof HONCHO_38_FEATURES;
+
+export function honcho38Capability(openapi: unknown, rawVersion: string | undefined, feature: Honcho38Feature): HonchoCapabilityState {
+  if (schemaHas(openapi, HONCHO_38_FEATURES[feature])) return "available";
+  return capabilityAtVersion(rawVersion, [3, 8, 0]);
 }

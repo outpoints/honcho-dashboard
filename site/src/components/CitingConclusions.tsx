@@ -50,7 +50,7 @@ function CitingConclusions({ workspaceId, messageId }: { workspaceId: string; me
       : result.error ? <ReadError error={result.error} retry={result.refetch} />
       : data && data.total > 0 ? <>
         <p>
-          {listTotal.format(data.total)} {data.total === 1 ? "conclusion cites" : "conclusions cite"} this message.
+          {listTotal.format(data.total, data.total_kind)} {data.total === 1 ? "conclusion cites" : "conclusions cite"} this message.
           {data.items.some((item) => item.observer_id.startsWith(SCOPE_OBSERVER_PREFIX))
             ? " Scope copies keep their citations, so a scope can repeat a conclusion."
             : null}
@@ -67,7 +67,7 @@ function CitingConclusions({ workspaceId, messageId }: { workspaceId: string; me
         </ul>
         {data.pages > 1 ? <div className="flex items-center justify-between gap-2">
           <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>PREV</Button>
-          <span className="text-text-muted">page {page} / {listTotal.pages(page, data.pages, data.total)}</span>
+          <span className="text-text-muted">page {page} / {listTotal.pages(page, data.pages, data.total, data.total_kind)}</span>
           <Button size="sm" variant="ghost" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>NEXT</Button>
         </div> : null}
       </>

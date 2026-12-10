@@ -18,10 +18,20 @@
  * message search indexes for tenant-scoped ones, but keeps the old ones when
  * `btree_gin` is missing.
  *
+ * 3.7.0 runs two DDL-only migrations: `0e32bf9d5a22` (webhook event types)
+ * and `7dbf160eb7c9` (tables for the experimental ingest API and
+ * `workspaces.auto_enabled_at`, which every 3.7 workspace read selects).
+ * Honcho declares 3.7.0 the oldest release that can run against that head
+ * (migrations/compat.toml), so older images are no longer rollback targets.
+ *
+ * 3.8.0 runs six: it drops `tenants.tier` (`b7c1d9e4a2f6`), adds the message
+ * write receipts and `queue.receipt_id` (`920fda077c7e`), and four extend the
+ * experimental ingest tables. 3.7.0 stays its compatibility floor.
+ *
  * Honcho's main branch moves past the newest release before the next tag
- * (`0e32bf9d5a22`, webhook event types, after 3.6.1) while still reporting
- * that release's version. Such a revision maps onto the head it builds on, so
- * the checks for that head keep running.
+ * while still reporting that release's version (`0e32bf9d5a22` sat on main
+ * after 3.6.1). Such a revision maps onto the head it builds on, so the checks
+ * for that head keep running.
  */
 
 export interface SchemaFacts {
@@ -60,10 +70,13 @@ const HEADS = [
   { revision: "3e7a1c9d5b20", release: "3.3.0", through: "3.3.0" },
   { revision: "a5f8da8f6d23", release: "3.4.0", through: "3.4.1" },
   { revision: "c4d8e2f6a1b3", release: "3.5.0", through: "3.5.0" },
-  { revision: "4f9c2a7e8d31", release: "3.6.0", through: "3.6.1" },
+  { revision: "4f9c2a7e8d31", release: "3.6.0", through: "3.6.2" },
+  { revision: "7dbf160eb7c9", release: "3.7.0", through: "3.7.0" },
+  { revision: "f56e3a1e49e8", release: "3.8.0", through: "3.8.0" },
 ] as const;
 
 const BETWEEN_35_AND_36 = { after: "3.5.0", before: "3.6.0", head: "c4d8e2f6a1b3" } as const;
+const BETWEEN_37_AND_38 = { after: "3.7.0", before: "3.8.0", head: "7dbf160eb7c9" } as const;
 
 /**
  * Revisions no release ends on: a server built from Honcho's main branch can
@@ -87,12 +100,24 @@ const BETWEEN_RELEASES: Record<string, { after: string; before: string | null; h
   c7d3e9a1f5b2: BETWEEN_35_AND_36,
   d4b8e2f7a913: BETWEEN_35_AND_36,
   a7e3c1d9f2b4: BETWEEN_35_AND_36,
-  // On main after 3.6.1, in no release yet. Adds a nullable column 3.6.1 never reads.
-  "0e32bf9d5a22": { after: "3.6.1", before: null, head: "4f9c2a7e8d31" },
+  // 3.7.0's first migration: a nullable column 3.6 never reads. It sat on main after 3.6.1.
+  "0e32bf9d5a22": { after: "3.6.2", before: "3.7.0", head: "4f9c2a7e8d31" },
+  // 3.8.0's first five migrations, in order; a build from main stopped on one of them.
+  b7c1d9e4a2f6: BETWEEN_37_AND_38,
+  b8c2e4f1a9d3: BETWEEN_37_AND_38,
+  "920fda077c7e": BETWEEN_37_AND_38,
+  c4d9e1a7b2f6: BETWEEN_37_AND_38,
+  "34f66b471abf": BETWEEN_37_AND_38,
 };
 
 /** migrations/compat.toml: oldest release whose image runs against that head. */
-const COMPAT_FLOOR: Record<string, string> = { a5f8da8f6d23: "3.2.2", c4d8e2f6a1b3: "3.2.2", "4f9c2a7e8d31": "3.2.2" };
+const COMPAT_FLOOR: Record<string, string> = {
+  a5f8da8f6d23: "3.2.2",
+  c4d8e2f6a1b3: "3.2.2",
+  "4f9c2a7e8d31": "3.2.2",
+  "7dbf160eb7c9": "3.7.0",
+  f56e3a1e49e8: "3.7.0",
+};
 
 export const QUEUE_PENDING_INDEXES = [
   "ix_queue_pending_observers",
@@ -229,6 +254,13 @@ export function revisionProbe(facts: SchemaFacts, serverVersion: string | null |
       ...base,
       status: "ok",
       message: `${facts.revision} · Honcho ${schema} schema, ahead of server ${serverVersion}; compatible back to ${floor}`,
+    };
+  }
+  if (floor && server) {
+    return {
+      ...base,
+      status: "warn",
+      message: `${facts.revision} is the Honcho ${schema} schema, and Honcho declares ${floor} the oldest release that runs against it. Server ${serverVersion} is older: upgrade it to ${floor} or later.`,
     };
   }
   return {

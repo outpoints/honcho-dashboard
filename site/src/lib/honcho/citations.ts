@@ -2,6 +2,7 @@ import type { Honcho } from "@honcho-ai/sdk";
 import type { HonchoCapabilityState } from "./capabilities.ts";
 import { toApiConclusion } from "./adapters.ts";
 import type { ApiConclusion } from "./types.ts";
+import type { TotalKind } from "./listTotals.ts";
 
 /**
  * Honcho 3.5 message citations. The deriver records which messages each
@@ -43,12 +44,12 @@ export async function getCitingConclusions(
   messageId: string,
   page: number,
   state: HonchoCapabilityState,
-): Promise<{ items: ApiConclusion[]; pages: number; total: number }> {
+): Promise<{ items: ApiConclusion[]; pages: number; total: number; total_kind: TotalKind }> {
   requireCitations(state);
   const result = await sdk.conclusions.list({
     page,
     size: CITATION_PAGE_SIZE,
     filters: { source_message_ids: { contains: messageId } },
   });
-  return { items: result.items.map(toApiConclusion), pages: result.pages, total: result.total };
+  return { items: result.items.map(toApiConclusion), pages: result.pages, total: result.total, total_kind: result.totalKind };
 }

@@ -388,7 +388,7 @@ function ConclusionsSession() {
         actions={
           !searching && results.data ? (
             <span className="text-[10px] text-text-muted">
-              {listTotal.format(results.data.total ?? items.length)} total
+              {listTotal.format(results.data.total ?? items.length, results.data.total_kind)} total
             </span>
           ) : undefined
         }
@@ -433,7 +433,7 @@ function ConclusionsSession() {
             />
             {sessionFilter && !searching ? (
               <Button variant="ghost" size="sm" onClick={selectAllInSession} disabled={selectingAll || !!bulk}>
-                {selectingAll ? "SELECTING…" : `SELECT_ALL_IN_SESSION (${listTotal.format(results.data?.total ?? items.length)})`}
+                {selectingAll ? "SELECTING…" : `SELECT_ALL_IN_SESSION (${listTotal.format(results.data?.total ?? items.length, results.data?.total_kind)})`}
               </Button>
             ) : null}
             {selected.size ? (
@@ -491,7 +491,7 @@ function ConclusionsSession() {
               PREV
             </Button>
             <span className="text-text-muted tabular-nums">
-              page {results.data.page ?? page} / {listTotal.pages(results.data.page ?? page, pages, results.data.total ?? items.length)}
+              page {results.data.page ?? page} / {listTotal.pages(results.data.page ?? page, pages, results.data.total ?? items.length, results.data.total_kind)}
             </span>
             <Button
               variant="ghost"

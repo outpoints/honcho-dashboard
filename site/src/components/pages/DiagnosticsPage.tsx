@@ -222,11 +222,10 @@ function ProbeList({ probes, loading }: { probes: Probe[]; loading?: boolean }) 
               <div className="text-xs text-text-primary font-mono truncate">{p.label}</div>
               {p.message ? (
                 <div
-                  title={p.message}
                   className={
-                    // Warnings carry the recovery step, so let them wrap.
-                    "text-[10px] mt-0.5 " +
-                    (p.status === "warn" ? "break-words " : "truncate ") +
+                    // Every message wraps: warnings carry the recovery step, errors the cause, and a
+                    // schema revision between releases says which ones it sits between.
+                    "text-[10px] mt-0.5 break-words " +
                     (p.status === "err" ? "text-red-400" : "text-text-muted")
                   }
                 >

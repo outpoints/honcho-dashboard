@@ -174,10 +174,10 @@ test("the SDK 2.8 adapter keeps citations and session scopes", () => {
 
 test("the reverse lookup filters on source_message_ids, pages, and refuses without the capability", async () => {
   const calls = [];
-  const sdk = { conclusions: { list: async (params) => { calls.push(params); return { items: [], pages: 3, total: 51 }; } } };
+  const sdk = { conclusions: { list: async (params) => { calls.push(params); return { items: [], pages: 3, total: 51, totalKind: "exact" }; } } };
   const result = await getCitingConclusions(sdk, "m9", 2, "available");
   assert.deepEqual(calls, [{ page: 2, size: 25, filters: { source_message_ids: { contains: "m9" } } }]);
-  assert.deepEqual(result, { items: [], pages: 3, total: 51 });
+  assert.deepEqual(result, { items: [], pages: 3, total: 51, total_kind: "exact" });
   for (const state of ["unsupported", "unknown", "checking"]) {
     await assert.rejects(getCitingConclusions(sdk, "m9", 1, state), /3\.5\+/);
   }

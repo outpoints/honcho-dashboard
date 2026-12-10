@@ -8,6 +8,10 @@ import {
   type Honcho35Feature,
   honcho36Capability,
   type Honcho36Feature,
+  honcho37Capability,
+  type Honcho37Feature,
+  honcho38Capability,
+  type Honcho38Feature,
   honcho31FromVersion,
   normalizeHonchoVersion,
   shouldProbeHoncho31,
@@ -63,6 +67,14 @@ export interface HonchoCapabilities {
   /** 3.6.0 features, each detected from `/openapi.json` first (see HONCHO_36_FEATURES). */
   dreamHistory: HonchoCapabilityState;
   cappedListTotals: HonchoCapabilityState;
+  /** 3.7.0 features, each detected from `/openapi.json` first (see HONCHO_37_FEATURES). */
+  webhookEventTypes: HonchoCapabilityState;
+  sessionJoinedAt: HonchoCapabilityState;
+  dreamListFilters: HonchoCapabilityState;
+  dreamHistoryKept: HonchoCapabilityState;
+  peerCardClearsHistory: HonchoCapabilityState;
+  /** 3.8.0 features, each detected from `/openapi.json` first (see HONCHO_38_FEATURES). */
+  listTotalKinds: HonchoCapabilityState;
 }
 
 export function useHonchoCapabilities(): HonchoCapabilities {
@@ -113,6 +125,12 @@ export function useHonchoCapabilities(): HonchoCapabilities {
     workspaceConfigReplace: at35("workspaceConfigReplace"),
     dreamHistory: at36("dreamHistory"),
     cappedListTotals: at36("cappedListTotals"),
+    webhookEventTypes: at37("webhookEventTypes"),
+    sessionJoinedAt: at37("sessionJoinedAt"),
+    dreamListFilters: at37("dreamListFilters"),
+    dreamHistoryKept: at37("dreamHistoryKept"),
+    peerCardClearsHistory: at37("peerCardClearsHistory"),
+    listTotalKinds: at38("listTotalKinds"),
   };
 
   function at35(feature: Honcho35Feature): HonchoCapabilityState {
@@ -121,5 +139,13 @@ export function useHonchoCapabilities(): HonchoCapabilities {
 
   function at36(feature: Honcho36Feature): HonchoCapabilityState {
     return version.isLoading ? "checking" : honcho36Capability(version.data, version.rawVersion, feature);
+  }
+
+  function at37(feature: Honcho37Feature): HonchoCapabilityState {
+    return version.isLoading ? "checking" : honcho37Capability(version.data, version.rawVersion, feature);
+  }
+
+  function at38(feature: Honcho38Feature): HonchoCapabilityState {
+    return version.isLoading ? "checking" : honcho38Capability(version.data, version.rawVersion, feature);
   }
 }

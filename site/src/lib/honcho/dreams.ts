@@ -8,6 +8,8 @@ import type {
   Honcho,
 } from "@honcho-ai/sdk";
 import type { HonchoCapabilityState } from "./capabilities.ts";
+import { utcBoundary } from "./searchFilters.ts";
+import type { TotalKind } from "./listTotals.ts";
 
 /**
  * Honcho 3.6 Representation History (#1542). Each dream is recorded as a run:
@@ -16,10 +18,12 @@ import type { HonchoCapabilityState } from "./capabilities.ts";
  * Runs are read through `POST /dreams/list` and `GET /dreams/{run_id}`, which
  * only read. Workspace and admin keys only.
  *
- * Past the server's retention window (`DREAM_HISTORY_RETENTION_DAYS`, 30 days
- * by default) a run keeps only the created conclusions that still exist and
- * gets `pruned_at`; its counts stay as recorded. Recording can be off
- * (`DREAM_HISTORY_ENABLED=false`), so an empty history is not an error.
+ * Past the server's retention window (`DREAM_HISTORY_RETENTION_DAYS`: 30 days
+ * by default on 3.6, unset and so never on 3.7+) a run keeps only the created
+ * conclusions that still exist and gets `pruned_at`; its counts stay as
+ * recorded. Recording can be off (`DREAM_HISTORY_ENABLED=false`), so an empty
+ * history is not an error. From 3.7 the list also takes `filters`, used here
+ * for a `started_at` range.
  */
 
 export type { DreamConclusionRef, DreamCreatedConclusion, DreamPeerCardChange, DreamRemovedConclusion, DreamRun, DreamRunDetail };
@@ -37,6 +41,10 @@ export interface DreamFilters {
   observer: string | null;
   /** Client-side triage over the loaded page; present only when set. */
   show?: DreamShow | null;
+  /** Runs that started on or after this UTC day (`YYYY-MM-DD`); 3.7+ only. */
+  from?: string | null;
+  /** Runs that started on or before this UTC day; 3.7+ only. */
+  to?: string | null;
 }
 
 export interface DreamPage {
@@ -44,6 +52,8 @@ export interface DreamPage {
   total: number;
   page: number;
   pages: number;
+  /** How to read `total` (3.8+; the SDK infers it for older servers). */
+  total_kind: TotalKind;
 }
 
 function param(query: URLSearchParams, key: string): string | null {
@@ -54,10 +64,18 @@ function param(query: URLSearchParams, key: string): string | null {
 export function readDreamsHash(hash: string): DreamFilters {
   const query = new URLSearchParams(hash.split("?")[1] ?? "");
   const show = param(query, "show");
+  const day = (key: string) => {
+    const value = param(query, key);
+    return value && utcBoundary(value, false) ? value : null;
+  };
+  const from = day("from");
+  const to = day("to");
   return {
     observed: param(query, "observed") ?? param(query, "peer"),
     observer: param(query, "observer"),
     ...(show && (DREAM_SHOWS as readonly string[]).includes(show) ? { show: show as DreamShow } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
   };
 }
 
@@ -71,6 +89,8 @@ export function dreamsHash(filters: DreamFilters): string {
   const query = new URLSearchParams();
   if (filters.observed) query.set("observed", filters.observed);
   if (filters.observer) query.set("observer", filters.observer);
+  if (filters.from) query.set("from", filters.from);
+  if (filters.to) query.set("to", filters.to);
   if (filters.show) query.set("show", filters.show);
   const text = query.toString();
   return text ? `#/dreams?${text}` : "#/dreams";
@@ -84,21 +104,45 @@ function requireDreamHistory(state: HonchoCapabilityState) {
   if (state !== "available") throw new Error("Representation History requires a Honcho 3.6+ server");
 }
 
+/** A `from` after `to` matches nothing; say so instead of listing an empty page. */
+export function dreamDateProblem(filters: Pick<DreamFilters, "from" | "to">): string | null {
+  return filters.from && filters.to && filters.from > filters.to ? "The FROM day is after the TO day." : null;
+}
+
+/**
+ * The `filters` body for the day range, inclusive UTC days on `started_at`.
+ * Null with no range, an invalid or reversed one, or without 3.7's list
+ * filters: an older server would reject the field.
+ */
+export function dreamDateFilter(
+  filters: Pick<DreamFilters, "from" | "to">,
+  dateFilters: HonchoCapabilityState,
+): { started_at: { gte?: string; lte?: string } } | null {
+  if (dateFilters !== "available" || dreamDateProblem(filters)) return null;
+  const gte = filters.from ? utcBoundary(filters.from, false) : null;
+  const lte = filters.to ? utcBoundary(filters.to, true) : null;
+  if (!gte && !lte) return null;
+  return { started_at: { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) } };
+}
+
 /** One page of runs, newest first. Only the filters that are set are sent. */
 export async function listDreamRuns(
   sdk: Honcho,
   filters: DreamFilters,
   page: number,
   state: HonchoCapabilityState,
+  dateFilters: HonchoCapabilityState = "unsupported",
 ): Promise<DreamPage> {
   requireDreamHistory(state);
+  const range = dreamDateFilter(filters, dateFilters);
   const result = await sdk.dreams({
     ...(filters.observed ? { observed: filters.observed } : {}),
     ...(filters.observer ? { observer: filters.observer } : {}),
+    ...(range ? { filters: range } : {}),
     page,
     size: DREAM_PAGE_SIZE,
   });
-  return { items: result.items, total: result.total, page: result.page, pages: result.pages };
+  return { items: result.items, total: result.total, page: result.page, pages: result.pages, total_kind: result.totalKind };
 }
 
 export async function getDreamRun(sdk: Honcho, runId: string, state: HonchoCapabilityState): Promise<DreamRunDetail> {

@@ -5,6 +5,7 @@ import { Button } from "@/components/atoms";
 import { MessageLine, MessageLineHeader, type PeerKind } from "@/components/MessageLine";
 import { honcho, type HonchoClientOptions } from "@/lib/honcho/client";
 import type { ApiMessage } from "@/lib/honcho/types";
+import type { TotalKind } from "@/lib/honcho/listTotals";
 import { formatApiError } from "@/lib/honcho/useQuery";
 import { useListTotal } from "@/lib/honcho/useListTotal";
 import { peerColumnWidth } from "@/lib/messageStream";
@@ -14,6 +15,8 @@ interface TranscriptState {
   status: "loading" | "ready" | "error";
   newestFirst: ApiMessage[];
   total: number;
+  /** How to read `total` (3.8+). */
+  totalKind?: TotalKind;
   /** Next (older) page to request, or null when the server has no more. */
   nextPage: number | null;
   error?: string;
@@ -62,7 +65,7 @@ export function SessionTranscript({
         });
         if (cancelled) return;
         setOlderError(null);
-        setState({ status: "ready", newestFirst: page.items, total: page.total, nextPage: nextPageOf(page) });
+        setState({ status: "ready", newestFirst: page.items, total: page.total, totalKind: page.total_kind, nextPage: nextPageOf(page) });
       } catch (err) {
         if (!cancelled) setState((s) => ({ ...s, status: "error", error: formatApiError(err) }));
       }
@@ -93,6 +96,7 @@ export function SessionTranscript({
       setState((s) => ({
         ...s,
         total: page.total,
+        totalKind: page.total_kind,
         nextPage: page.items.length ? nextPageOf(page) : null,
         newestFirst: appendOlder(s.newestFirst, page.items),
       }));
@@ -107,7 +111,7 @@ export function SessionTranscript({
     <div>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2">
         <span className="text-[10px] text-text-muted uppercase tracking-wider">
-          MESSAGES{state.status === "ready" ? ` (${shown === state.total ? shown : `${shown} of ${listTotal.format(state.total)}`})` : ""}
+          MESSAGES{state.status === "ready" ? ` (${shown === state.total ? shown : `${shown} of ${listTotal.format(state.total, state.totalKind)}`})` : ""}
         </span>
         {state.status === "ready" && shown > 0 ? (
           <span className="text-[10px] text-text-muted">Latest first. Select a line to read the whole message.</span>
@@ -154,7 +158,7 @@ export function SessionTranscript({
           {older > 0 ? (
             <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-border">
               <Button size="sm" variant="ghost" icon="chevron-down" onClick={loadOlder} disabled={loadingOlder}>
-                {loadingOlder ? "LOADING…" : listTotal.isLowerBound(state.total) ? "LOAD_MORE" : `LOAD_MORE (${older})`}
+                {loadingOlder ? "LOADING…" : !listTotal.isExact(state.total, state.totalKind) ? "LOAD_MORE" : `LOAD_MORE (${older})`}
               </Button>
               {olderError ? (
                 <span role="alert" className="text-[10px] text-red-400 break-words">{olderError}</span>

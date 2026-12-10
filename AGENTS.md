@@ -135,7 +135,15 @@ Use `@honcho-ai/sdk` 2.5.1+ for scopes, scope-aware search/context, peer scope
 recall, and workspace chat. The raw scope-list call is reserved for the
 side-effect-free compatibility probe; do not reintroduce raw 3.1 feature paths.
 
-Maintain Honcho 3.1 compatibility alongside Honcho 3.2 through 3.5 support.
+Maintain Honcho 3.1 compatibility alongside Honcho 3.2 through 3.8 support.
+Do not build UI, capabilities or requests on Honcho's experimental features (3.7's
+auto workspaces and ingest API; 3.8's ingest suggestions, organizer and sync, the
+conclusion graph and `GET /v3/experimental`) until Plastic Labs announces them stable;
+`scripts/honcho38.test.mjs` fails on a source file that reaches one. Workspace saves
+keep the experimental `organizer` configuration section as stored.
+Print REST list totals through `useListTotal()` and pass the page's `total_kind`
+(3.8+, `HONCHO_38_FEATURES`) wherever the page is at hand. Message searches use
+`getSdk(opts, ws, "search")`, which never retries and outlasts 3.7's search budget.
 Conclusion attribution (`source_ids`, `times_derived`) is optional on the raw API;
 the SDK supplies null/1 defaults for older servers. Preserve it with
 `toApiConclusion` when mapping SDK search results. `includeEvidence` and single

@@ -174,7 +174,7 @@ test("dream list sends only the filters set, pages at the page size, and refuses
   assert.equal(calls.length, 3, "no request without the capability");
 });
 
-test("SDK 2.9 reads dream runs through the proxy with the documented request shapes", async (t) => {
+test("the SDK reads dream runs through the proxy with the documented request shapes", async (t) => {
   invalidateSdk();
   t.after(invalidateSdk);
   const opts = { baseUrl: "http://honcho.test:8000", token: "synthetic-test-token" };
@@ -202,7 +202,7 @@ test("SDK 2.9 reads dream runs through the proxy with the documented request sha
   // The SDK's workspace get-or-create runs against the workspace already selected.
   assert.deepEqual(calls.filter((call) => call.path === "/v3/workspaces").map((call) => call.body?.id), ["ws"]);
   assert.ok(calls.every(({ headers }) => headers.get("X-Honcho-Base-Url") === opts.baseUrl));
-  assert.ok(calls.every(({ headers }) => headers.get("X-Honcho-Host")?.startsWith("honcho-typescript/2.9.0")));
+  assert.ok(calls.every(({ headers }) => headers.get("X-Honcho-Host")?.startsWith("honcho-typescript/2.11.0")));
 });
 
 test("peer card diff counts repeated lines and knows when there was no card", () => {
@@ -350,7 +350,7 @@ test("Diagnostics knows the 3.6 schema head, 3.6.1 included", () => {
   assert.equal(expectedHeadIndex("3.6.0"), 6);
   assert.equal(expectedHeadIndex("3.6.1"), 6);
   assert.equal(expectedHeadIndex("3.6.4"), 6);
-  assert.equal(expectedHeadIndex("3.7.0"), null);
+  assert.equal(expectedHeadIndex("3.9.0"), null);
   assert.match(revisionProbe(facts(), "3.6.1").message, /matches server 3\.6\.1/);
   const pending = revisionProbe(facts({ revision: "c4d8e2f6a1b3", tenantIdColumn: false }), "3.6.1");
   assert.equal(pending.status, "warn");
@@ -358,7 +358,7 @@ test("Diagnostics knows the 3.6 schema head, 3.6.1 included", () => {
   // Rolling back to an image from 3.2.2 on is supported by compat.toml.
   const rolledBack = revisionProbe(facts(), "3.5.0");
   assert.equal(rolledBack.status, "ok");
-  assert.match(rolledBack.message, /3\.6\.0–3\.6\.1 schema, ahead of server 3\.5\.0; compatible back to 3\.2\.2/);
+  assert.match(rolledBack.message, /3\.6\.0–3\.6\.2 schema, ahead of server 3\.5\.0; compatible back to 3\.2\.2/);
   assert.equal(revisionProbe(facts(), "3.2.1").status, "warn");
 });
 
@@ -383,17 +383,17 @@ test("a stopped 3.6 upgrade is told apart from a main-branch build", () => {
 });
 
 test("a main build past 3.6.1 keeps every 3.6 check", () => {
-  // 0e32bf9d5a22 (webhook event types) is on main after v3.6.1; the server still reports 3.6.1.
+  // 0e32bf9d5a22 (webhook event types) sat on main after v3.6.1 and shipped in 3.7.0; the server still reports 3.6.1.
   const past = revisionProbe(facts({ revision: "0e32bf9d5a22" }), "3.6.1");
   assert.equal(past.status, "ok");
-  assert.equal(past.message, "0e32bf9d5a22 · past 3.6.1: a build from Honcho's main branch");
+  assert.equal(past.message, "0e32bf9d5a22 · between the Honcho 3.6.2 and 3.7.0 schemas (a build from Honcho's main branch)");
   assert.deepEqual(schemaProbes(facts({ revision: "0e32bf9d5a22" }), "3.6.1").map((probe) => probe.id), [
     "db.schema_revision", "db.invalid_indexes", "db.queue_pending_indexes", "db.queue_item_batches",
     "db.message_search_indexes", "db.tenancy",
   ]);
   assert.equal(queueBatchProbe(facts({ revision: "0e32bf9d5a22", queueBatchTriggers: [] }))?.status, "err");
   // A revision no map knows yet, on a server at or past the newest release, says why checks are missing.
-  const unknown = revisionProbe(facts({ revision: "ffffffffffff" }), "3.6.1");
+  const unknown = revisionProbe(facts({ revision: "ffffffffffff" }), "3.8.0");
   assert.equal(unknown.status, "skip");
   assert.match(unknown.message, /probably a build from Honcho's main branch with a newer migration/);
   assert.equal(revisionProbe(facts({ revision: "ffffffffffff" }), "3.5.0").message, "ffffffffffff · not a release head this dashboard knows");

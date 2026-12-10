@@ -5,8 +5,21 @@ import type { HonchoClientOptions } from "./client";
 
 const cache = new Map<string, Honcho>();
 
-function cacheKey(opts: HonchoClientOptions, workspaceId: string): string {
-  return `${opts.baseUrl}::${opts.token ?? ""}::${workspaceId}`;
+/**
+ * How a client retries and how long it waits. `search` never retries and
+ * outlasts Honcho's own search budget: Honcho 3.7 stops a message search after
+ * `DB_SEARCH_STATEMENT_TIMEOUT_MS` (60 s by default) and answers 504, and a
+ * retry, or a client that gives up first and retries, only starts another copy.
+ */
+export const SDK_PROFILES = {
+  default: { maxRetries: 1, timeout: 30_000 },
+  search: { maxRetries: 0, timeout: 70_000 },
+} as const;
+
+export type SdkProfile = keyof typeof SDK_PROFILES;
+
+function cacheKey(opts: HonchoClientOptions, workspaceId: string, profile: SdkProfile): string {
+  return `${opts.baseUrl}::${opts.token ?? ""}::${workspaceId}${profile === "default" ? "" : `::${profile}`}`;
 }
 
 function proxyOrigin(): string {
@@ -32,8 +45,8 @@ export function sdkDefaultHeaders(opts: HonchoClientOptions): Record<string, str
   return headers;
 }
 
-export function getSdk(opts: HonchoClientOptions, workspaceId: string): Honcho {
-  const key = cacheKey(opts, workspaceId);
+export function getSdk(opts: HonchoClientOptions, workspaceId: string, profile: SdkProfile = "default"): Honcho {
+  const key = cacheKey(opts, workspaceId, profile);
   let client = cache.get(key);
   if (!client) {
     client = new Honcho({
@@ -41,8 +54,8 @@ export function getSdk(opts: HonchoClientOptions, workspaceId: string): Honcho {
       apiKey: opts.token ?? "unused-token-please-server-ignore",
       workspaceId,
       defaultHeaders: sdkDefaultHeaders(opts),
-      maxRetries: 1,
-      timeout: 30000,
+      maxRetries: SDK_PROFILES[profile].maxRetries,
+      timeout: SDK_PROFILES[profile].timeout,
     });
     cache.set(key, client);
   }

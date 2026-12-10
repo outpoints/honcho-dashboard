@@ -307,7 +307,8 @@ export const honcho = {
         id: string;
         metadata?: Record<string, unknown>;
         configuration?: Record<string, unknown>;
-        peers?: Record<string, { observe_me?: boolean | null; observe_others?: boolean | null }>;
+        /** `joined_at` is write-only and needs Honcho 3.7+ (`sessionJoinedAt`). */
+        peers?: Record<string, { observe_me?: boolean | null; observe_others?: boolean | null; joined_at?: string }>;
       },
     ) {
       return request<ApiSession>(opts, "POST", `${ws(workspaceId)}/sessions`, body);
@@ -448,7 +449,12 @@ export const honcho = {
     list(opts: HonchoClientOptions, workspaceId: string) {
       return request<Page<ApiWebhookEndpoint>>(opts, "GET", `${ws(workspaceId)}/webhooks`);
     },
-    create(opts: HonchoClientOptions, workspaceId: string, body: { url: string }) {
+    /**
+     * Registers a URL, or re-registers an existing one. From 3.7 (`webhookEventTypes`),
+     * `event_types` set replaces its list, `null` resets it to every type, and
+     * leaving it out keeps the list as it is.
+     */
+    create(opts: HonchoClientOptions, workspaceId: string, body: { url: string; event_types?: string[] | null }) {
       return request<ApiWebhookEndpoint>(opts, "POST", `${ws(workspaceId)}/webhooks`, body);
     },
     delete(opts: HonchoClientOptions, workspaceId: string, endpointId: string) {

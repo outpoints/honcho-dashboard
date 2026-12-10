@@ -102,11 +102,11 @@ export function OverviewPage() {
   );
   const peersAgg = useHonchoQuery(
     workspaceId ? `sdk/workspaces/${workspaceId}/peers/list?count` : null,
-    (o) => getSdk(o, workspaceId!).peers({ size: 1 }).then((p) => ({ total: p.total })),
+    (o) => getSdk(o, workspaceId!).peers({ size: 1 }).then((p) => ({ total: p.total, total_kind: p.totalKind })),
   );
   const sessionsAgg = useHonchoQuery(
     workspaceId ? `sdk/workspaces/${workspaceId}/sessions/list?count` : null,
-    (o) => getSdk(o, workspaceId!).sessions({ size: 1 }).then((p) => ({ total: p.total })),
+    (o) => getSdk(o, workspaceId!).sessions({ size: 1 }).then((p) => ({ total: p.total, total_kind: p.totalKind })),
   );
   const conclusionsAgg = useHonchoQuery(
     workspaceId ? `raw/workspaces/${workspaceId}/conclusions/list?count` : null,
@@ -162,13 +162,13 @@ export function OverviewPage() {
         <StatTile
           delay={0}
           label="peers"
-          value={aggLoading ? "…" : (peersAgg.data?.total !== undefined ? listTotal.format(peersAgg.data.total) : "—")}
+          value={aggLoading ? "…" : (peersAgg.data?.total !== undefined ? listTotal.format(peersAgg.data.total, peersAgg.data.total_kind) : "—")}
           hint={<><Icon name="users" size={10} /> in {workspaceId ?? "—"}</>}
         />
         <StatTile
           delay={0.05}
           label="sessions"
-          value={aggLoading ? "…" : (sessionsAgg.data?.total !== undefined ? listTotal.format(sessionsAgg.data.total) : "—")}
+          value={aggLoading ? "…" : (sessionsAgg.data?.total !== undefined ? listTotal.format(sessionsAgg.data.total, sessionsAgg.data.total_kind) : "—")}
           hint={<><Icon name="git-branch" size={10} /> in workspace</>}
         />
         <StatTile
@@ -180,7 +180,7 @@ export function OverviewPage() {
         <StatTile
           delay={0.15}
           label="conclusions"
-          value={aggLoading ? "…" : (conclusionsAgg.data?.total !== undefined ? listTotal.format(conclusionsAgg.data.total) : "—")}
+          value={aggLoading ? "…" : (conclusionsAgg.data?.total !== undefined ? listTotal.format(conclusionsAgg.data.total, conclusionsAgg.data.total_kind) : "—")}
           hint={<><Icon name="file-search" size={10} /> in workspace</>}
         />
       </div>
@@ -263,7 +263,7 @@ export function OverviewPage() {
               onClick={() => navigate("workspaces")}
             />
             <SmallStat
-              value={(peersAgg.data?.total !== undefined ? listTotal.format(peersAgg.data.total) : "—")}
+              value={(peersAgg.data?.total !== undefined ? listTotal.format(peersAgg.data.total, peersAgg.data.total_kind) : "—")}
               label="PEERS"
               delay={0.28}
               onClick={() => navigate("peers")}

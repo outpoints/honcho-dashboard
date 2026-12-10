@@ -217,6 +217,7 @@ export function ImportWorkspaceModal({
   workspaces,
   defaultTarget,
   scopesAvailable,
+  joinedAtAvailable,
   honchoVersion,
   onImported,
 }: {
@@ -226,6 +227,8 @@ export function ImportWorkspaceModal({
   workspaces: string[];
   defaultTarget: string | null;
   scopesAvailable: boolean;
+  /** The target sets members' join times (Honcho 3.7+, `sessionJoinedAt`). */
+  joinedAtAvailable: boolean;
   honchoVersion: string | null;
   onImported: (workspaceId: string) => void;
 }) {
@@ -320,7 +323,7 @@ export function ImportWorkspaceModal({
       setProgress({ phase: "READING_TARGET", done: 0, total: null });
       const state = await loadTargetState(apiOpts, targetId, scopesAvailable);
       setPlanSnapshot(snapshot);
-      setPlan(planImport(snapshot!, targetId, state, options));
+      setPlan(planImport(snapshot!, targetId, state, options, { sessionJoinedAt: joinedAtAvailable }));
     } catch (err) {
       setError(describeError(err));
     } finally {

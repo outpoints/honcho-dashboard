@@ -1,9 +1,13 @@
+import type { TotalKind } from "./listTotals.ts";
+
 export interface Page<T> {
   items: T[];
   total: number;
   page: number;
   size: number;
   pages: number;
+  /** Honcho 3.8+: how to read `total` (see `listTotals.ts`). Absent before 3.8. */
+  total_kind?: TotalKind;
 }
 
 /**
@@ -100,6 +104,8 @@ export interface ApiWebhookEndpoint {
   workspace_id?: string | null;
   url: string;
   created_at: string;
+  /** Honcho 3.7+: the event types it receives. Null receives every type; absent before 3.7. */
+  event_types?: string[] | null;
 }
 
 export interface ApiSummary {

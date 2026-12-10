@@ -341,6 +341,47 @@ export interface PlannedSession {
   peers: SnapshotSessionPeer[];
   messages: SnapshotMessage[];
   scopes: string[];
+  /**
+   * Honcho 3.7+: the join time sent for every member, so `peer_perspective`
+   * search finds the imported history. Null when the target predates
+   * `joined_at` or the session has no usable timestamp.
+   */
+  joinedAt: string | null;
+}
+
+/** Target features the plan depends on, from `useHonchoCapabilities()`. */
+export interface ImportFeatures {
+  /** The target accepts `joined_at` on session members (3.7+). */
+  sessionJoinedAt?: boolean;
+  /** For tests; a join time after this is not sent. */
+  now?: Date;
+}
+
+/** Honcho reads a timestamp without a zone as UTC; so does this. */
+function parseUtc(value: string | undefined): number | null {
+  if (!value) return null;
+  const zoned = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim()) ? value.trim() : `${value.trim()}Z`;
+  const ms = Date.parse(zoned);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * When a copied session's members joined. Honcho never returns a member's
+ * join time, and `peer_perspective` search hides messages from before it, so
+ * every member gets the session's start: the earlier of its creation and its
+ * first message. Null without a timestamp, or when that start lies in the
+ * future (Honcho rejects a join more than five minutes ahead).
+ */
+export function sessionJoinTime(
+  session: { created_at?: string; messages?: { created_at?: string }[] | null },
+  now: Date = new Date(),
+): string | null {
+  const times = [session.created_at, ...(session.messages ?? []).map((message) => message.created_at)]
+    .map(parseUtc)
+    .filter((ms): ms is number => ms !== null);
+  if (!times.length) return null;
+  const start = Math.min(...times);
+  return start > now.getTime() ? null : new Date(start).toISOString();
 }
 
 export interface ImportPlan {
@@ -394,6 +435,7 @@ export function planImport(
   targetWorkspaceId: string,
   target: TargetState,
   options: ImportOptions,
+  features: ImportFeatures = {},
 ): ImportPlan {
   const workspaceId = requireId(targetWorkspaceId.trim(), "Target workspace");
   const warnings: string[] = [];
@@ -427,6 +469,7 @@ export function planImport(
     const action = conflict && options.sessionConflict === "skip" ? "skip" : "create";
     const targetId = conflict && action === "create" ? renamedSessionId(session.id, taken) : session.id;
     taken.add(targetId);
+    const messages = action === "create" && options.messages ? session.messages ?? [] : [];
     return {
       sourceId: session.id,
       targetId,
@@ -435,8 +478,11 @@ export function planImport(
       metadata: session.metadata,
       configuration: session.configuration,
       peers: session.peers,
-      messages: action === "create" && options.messages ? session.messages ?? [] : [],
+      messages,
       scopes: action === "create" ? membership.get(session.id) ?? [] : [],
+      joinedAt: action === "create" && features.sessionJoinedAt
+        ? sessionJoinTime({ created_at: session.created_at, messages }, features.now)
+        : null,
     };
   });
   const created = sessions.filter((s) => s.action === "create");
@@ -449,6 +495,9 @@ export function planImport(
   const messageBatches = created.reduce((sum, s) => sum + batchMessages(s.messages).length, 0);
   if (messageCount && options.derive) {
     warnings.push(`Honcho will queue ${messageCount.toLocaleString()} imported messages for reasoning, which calls your LLM provider.`);
+  }
+  if (messageCount && features.sessionJoinedAt === false) {
+    warnings.push("Setting when members joined needs Honcho 3.7+, which this server is not confirmed to be. Members join at import time, so search from a peer's perspective will not find the copied messages.");
   }
 
   // Conclusions: only between peers that will exist; reattach to created sessions.
@@ -648,10 +697,30 @@ export async function exportWorkspace(
 // Import
 // ---------------------------------------------------------------------------
 
+/** A member as `POST /sessions` takes it; `joined_at` is write-only and 3.7+. */
+export type SessionPeerInput = SessionPeerConfig & { joined_at?: string };
+
+/**
+ * The `peers` body for a copied session. With a join time, message authors who
+ * are not listed members join at creation too: Honcho adds an author when its
+ * first message is written, with the write time as its join time, which would
+ * hide the author's own history from `peer_perspective` search.
+ */
+export function sessionPeersBody(session: Pick<PlannedSession, "peers" | "messages" | "joinedAt">): Record<string, SessionPeerInput> {
+  const join = session.joinedAt ? { joined_at: session.joinedAt } : {};
+  const body: Record<string, SessionPeerInput> = Object.fromEntries(
+    session.peers.map((peer) => [peer.id, { ...(peer.config ?? {}), ...join }]),
+  );
+  if (session.joinedAt) {
+    for (const message of session.messages) if (!Object.hasOwn(body, message.peer_id)) body[message.peer_id] = { ...join };
+  }
+  return body;
+}
+
 export interface ImportTarget {
   createWorkspace(body: { id: string; metadata: Json; configuration: Json }): Promise<void>;
   createPeer(body: { id: string; metadata: Json; configuration: Json }): Promise<void>;
-  createSession(body: { id: string; metadata: Json; configuration: Json; peers: Record<string, SessionPeerConfig> }): Promise<void>;
+  createSession(body: { id: string; metadata: Json; configuration: Json; peers: Record<string, SessionPeerInput> }): Promise<void>;
   createScope?(scopeId: string, metadata: Json): Promise<void>;
   addSessionsToScope?(scopeId: string, sessionIds: string[]): Promise<void>;
   addMessages(sessionId: string, messages: { peer_id: string; content: string; metadata: Json; created_at?: string; configuration?: Json }[]): Promise<number>;
@@ -752,7 +821,7 @@ export async function runImport(
           id: session.targetId,
           metadata: session.metadata,
           configuration: session.configuration,
-          peers: Object.fromEntries(session.peers.map((peer) => [peer.id, peer.config ?? {}])),
+          peers: sessionPeersBody(session),
         });
         result.sessionsCreated++;
       } catch (error) {

@@ -214,6 +214,7 @@ export function WorkspacesPage() {
           workspaces={workspaces.map((w) => w.id)}
           defaultTarget={activeWorkspaceId}
           scopesAvailable={capabilities.scopes === "available"}
+          joinedAtAvailable={capabilities.sessionJoinedAt === "available"}
           honchoVersion={capabilities.version}
           onImported={() => {
             invalidate("workspaces");

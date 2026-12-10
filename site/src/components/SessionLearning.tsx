@@ -464,7 +464,7 @@ export function SessionLearning({
             <div className="h-4 w-40 bg-border/40 animate-pulse" />
           ) : (
             <div className="text-[11px] text-text-primary tabular-nums">
-              {listTotal.format(stored.data.total ?? stored.data.items.length)} filed under this session
+              {listTotal.format(stored.data.total ?? stored.data.items.length, stored.data.total_kind)} filed under this session
             </div>
           )}
           <p className="text-[10px] text-text-muted leading-relaxed">

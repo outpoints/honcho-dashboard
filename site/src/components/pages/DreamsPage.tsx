@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PageHeader } from "@/components/PageHeader";
 import { Panel } from "@/components/Panel";
 import { StatusBar } from "@/components/StatusBar";
-import { Button, Chip, RefreshButton, ToggleButton } from "@/components/atoms";
+import { Button, Chip, RefreshButton, TextInput, ToggleButton } from "@/components/atoms";
 import { Icon } from "@/components/icons";
 import { Markdown } from "@/components/Markdown";
 import { Modal } from "@/components/Modal";
@@ -16,6 +16,7 @@ import { HonchoFeatureNotice } from "@/components/HonchoFeatureNotice";
 import { ScheduleDreamModal } from "@/components/ScheduleDreamModal";
 import { useActiveHonchoOptions, useActiveWorkspace } from "@/lib/honcho/config";
 import { useHonchoCapabilities } from "@/lib/honcho/useCapabilities";
+import type { HonchoCapabilityState } from "@/lib/honcho/capabilities";
 import { useListTotal } from "@/lib/honcho/useListTotal";
 import { useHonchoQuery, type QueryState } from "@/lib/honcho/useQuery";
 import { getSdk } from "@/lib/honcho/sdk";
@@ -23,6 +24,8 @@ import { toApiPeer } from "@/lib/honcho/adapters";
 import type { ApiPeer } from "@/lib/honcho/types";
 import {
   changeCounts,
+  dreamDateFilter,
+  dreamDateProblem,
   dreamRefreshMs,
   dreamRunHash,
   dreamsHash,
@@ -145,13 +148,18 @@ type OnOpenRun = (runId: string, focusId?: string) => void;
 function DreamsSession() {
   const opts = useActiveHonchoOptions();
   const { workspaceId } = useActiveWorkspace();
-  const { dreamHistory, provenance } = useHonchoCapabilities();
+  const { dreamHistory, provenance, dreamListFilters, dreamHistoryKept } = useHonchoCapabilities();
   const { enabled: canWrite } = useWriteActions();
   const hash = useHash();
   const filters = readDreamsHash(hash);
   const linkedRun = readLinkedRun(hash);
   const show = filters.show ?? null;
-  const filterKey = `${filters.observed ?? ""}/${filters.observer ?? ""}`;
+  // Only a range the server can apply is part of the query.
+  const range = dreamDateFilter(filters, dreamListFilters);
+  const dateProblem = dreamListFilters === "available" ? dreamDateProblem(filters) : null;
+  const filterKey = `${filters.observed ?? ""}/${filters.observer ?? ""}/${range ? `${range.started_at.gte ?? ""}..${range.started_at.lte ?? ""}` : ""}`;
+  // Retention is a 3.6 default; from 3.7 history is kept unless the server sets a window.
+  const retained = dreamHistoryKept === "available";
   // The page belongs to the filters it was chosen under.
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const page = pageState.key === filterKey ? pageState.page : 1;
@@ -167,9 +175,11 @@ function DreamsSession() {
   const [seenBefore] = useState<number | null>(() => readSeen(seenKey));
 
   const enabled = dreamHistory === "available" && !!workspaceId;
+  // A reversed day range stops only the list: scheduling, the peer filters and a linked run do not depend on it.
+  const listEnabled = enabled && !dateProblem;
   const list = useHonchoQuery<DreamPage>(
-    enabled ? `dreams/${workspaceId}/list/${filterKey}/p${page}` : null,
-    (o) => listDreamRuns(getSdk(o, workspaceId!), filters, page, dreamHistory),
+    listEnabled ? `dreams/${workspaceId}/list/${filterKey}/p${page}` : null,
+    (o) => listDreamRuns(getSdk(o, workspaceId!), filters, page, dreamHistory, dreamListFilters),
     { refreshInterval: (data) => dreamRefreshMs(data?.items ?? [], now, stuckAfterMs(data?.items ?? [])) },
   );
   const peers = useHonchoQuery<{ items: ApiPeer[] }>(
@@ -183,7 +193,7 @@ function DreamsSession() {
   // per set; a live run reads its own detail while it changes.
   const splitIds = items.filter((run) => run.removed_count > 0 && !run.pruned_at && !runIsActive(run)).map((run) => run.id);
   const split = useHonchoQuery<Record<string, DreamRunDetail | null>>(
-    enabled && splitIds.length ? `dreams/${workspaceId}/split/${splitIds.join(",")}` : null,
+    listEnabled && splitIds.length ? `dreams/${workspaceId}/split/${splitIds.join(",")}` : null,
     async (o) => {
       const sdk = getSdk(o, workspaceId!);
       const settled = await Promise.allSettled(splitIds.map((id) => getDreamRun(sdk, id, dreamHistory)));
@@ -307,7 +317,7 @@ function DreamsSession() {
                 </QuietButton>
               ) : null}
               <span className="text-[11px] text-text-muted tabular-nums">
-                {listTotal.format(list.data.total)} {list.data.total === 1 ? "run" : "runs"}
+                {listTotal.format(list.data.total, list.data.total_kind)} {list.data.total === 1 ? "run" : "runs"}
                 {list.updatedAt ? (
                   <span className="hidden sm:inline"> · updated {shortAge(new Date(list.updatedAt).toISOString(), now)}</span>
                 ) : null}
@@ -319,13 +329,18 @@ function DreamsSession() {
             <TriageBar
               summary={summary}
               show={show}
-              scope={pages > 1 ? `page ${page} of ${listTotal.pages(page, pages, list.data.total)}` : null}
+              scope={pages > 1 ? `page ${page} of ${listTotal.pages(page, pages, list.data.total, list.data.total_kind)}` : null}
               splitting={split.isLoading || split.isFetching}
               onShow={(next) => setFilters({ ...filters, show: next })}
             />
           ) : null}
-          <FilterBar filters={filters} peerIds={peerIds} />
-          {list.error ? (
+          <FilterBar filters={filters} peerIds={peerIds} dateFilters={dreamListFilters} retained={retained} />
+          {dateProblem ? (
+            <div className="flex flex-wrap items-center gap-3 py-6" role="alert">
+              <p className="text-xs text-text-primary">{dateProblem}</p>
+              <Button size="sm" variant="secondary" onClick={() => setFilters({ ...filters, from: null, to: null })}>CLEAR_DATES</Button>
+            </div>
+          ) : list.error ? (
             <RunsError error={list.error} retry={list.refetch} />
           ) : list.isLoading ? (
             <div className="space-y-2" role="status" aria-label="Loading dream runs">
@@ -334,6 +349,8 @@ function DreamsSession() {
           ) : items.length === 0 ? (
             <EmptyRuns
               filters={filters}
+              dated={!!range}
+              retained={retained}
               canSchedule={canWrite}
               onSchedule={() => setSchedule((s) => ({ open: true, key: s.key + 1 }))}
             />
@@ -366,7 +383,7 @@ function DreamsSession() {
               {pages > 1 ? (
                 <div className="flex items-center justify-between gap-2 pt-3 text-[11px] text-text-primary">
                   <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>PREV</Button>
-                  <span className="tabular-nums">page {page} / {listTotal.pages(page, pages, list.data?.total ?? 0)}</span>
+                  <span className="tabular-nums">page {page} / {listTotal.pages(page, pages, list.data?.total ?? 0, list.data?.total_kind)}</span>
                   <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>NEXT</Button>
                 </div>
               ) : null}
@@ -476,7 +493,13 @@ function TriageBar({ summary, show, scope, splitting, onShow }: {
 
 // --- Filters and the legend -------------------------------------------------
 
-function FilterBar({ filters, peerIds }: { filters: DreamFilters; peerIds: string[] }) {
+function FilterBar({ filters, peerIds, dateFilters, retained }: {
+  filters: DreamFilters;
+  peerIds: string[];
+  /** 3.7's list filters: the day range is offered only when the server applies it. */
+  dateFilters: HonchoCapabilityState;
+  retained: boolean;
+}) {
   const [open, setOpen] = useState(false);
   // Open on a first visit where there is room for it, then as last left.
   const [help, setHelp] = useState(() => {
@@ -486,9 +509,12 @@ function FilterBar({ filters, peerIds }: { filters: DreamFilters; peerIds: strin
   });
   const fieldsId = useId();
   const helpId = useId();
-  const filtered = !!(filters.observed || filters.observer);
+  const dates = dateFilters === "available";
+  const dated = dates && !!(filters.from || filters.to);
+  const filtered = !!(filters.observed || filters.observer) || dated;
   const options = peerIds.map((id) => ({ value: id, label: id }));
-  const summary = `${filters.observed ? `about ${filters.observed}` : "every peer"} · ${filters.observer ? `${filters.observer}'s view` : "every observer"}`;
+  const range = dated ? ` · ${filters.from ?? "…"} to ${filters.to ?? "…"}` : "";
+  const summary = `${filters.observed ? `about ${filters.observed}` : "every peer"} · ${filters.observer ? `${filters.observer}'s view` : "every observer"}${range}`;
   const toggleHelp = () => {
     setHelp(!help);
     writeStored(LEGEND_KEY, help ? "closed" : "open");
@@ -528,13 +554,29 @@ function FilterBar({ filters, peerIds }: { filters: DreamFilters; peerIds: strin
             describe={(v) => `Observed: ${v ?? "every peer"}`}
             onChange={(value) => setFilters({ ...filters, observed: value })}
           />
+          {dates ? (
+            <>
+              <FilterDate
+                label="FROM"
+                value={filters.from ?? null}
+                describe="Started on or after this day, UTC"
+                onChange={(value) => setFilters({ ...filters, from: value })}
+              />
+              <FilterDate
+                label="TO"
+                value={filters.to ?? null}
+                describe="Started on or before this day, UTC"
+                onChange={(value) => setFilters({ ...filters, to: value })}
+              />
+            </>
+          ) : null}
           {filtered ? (
             <Button
               size="sm"
               variant="ghost"
               icon="x"
               className="justify-self-start"
-              onClick={() => setFilters({ observed: null, observer: null, show: filters.show })}
+              onClick={() => setFilters({ observed: null, observer: null, from: null, to: null, show: filters.show })}
             >
               CLEAR
             </Button>
@@ -552,7 +594,32 @@ function FilterBar({ filters, peerIds }: { filters: DreamFilters; peerIds: strin
           HOW_TO_READ
         </Button>
       </div>
-      {help ? <HowToRead id={helpId} /> : null}
+      {!dates && (filters.from || filters.to) && dateFilters !== "checking" ? (
+        <p className="text-[11px] text-text-muted">Day filters need Honcho 3.7+, so this list is not limited to {filters.from ?? "…"} to {filters.to ?? "…"}.</p>
+      ) : null}
+      {help ? <HowToRead id={helpId} retained={retained} /> : null}
+    </div>
+  );
+}
+
+/** A UTC day bound. The native date field keeps the page's square, monospace inputs. */
+function FilterDate({ label, value, describe, onChange }: {
+  label: string;
+  value: string | null;
+  describe: string;
+  onChange: (value: string | null) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <span className="w-[72px] md:w-auto shrink-0 text-[11px] uppercase tracking-wider text-text-muted" aria-hidden>{label}</span>
+      <TextInput
+        type="date"
+        className="min-w-0 flex-1 md:w-40 md:flex-none h-9 md:h-8 py-1"
+        value={value ?? ""}
+        aria-label={`${describe}${value ? `: ${value}` : ""}`}
+        title={describe}
+        onChange={(event) => onChange(event.target.value || null)}
+      />
     </div>
   );
 }
@@ -610,7 +677,7 @@ function LegendItem({ shows, children, title }: { shows: ReactNode; children: Re
 }
 
 /** A key, not prose: each entry is drawn the way it appears in the list. */
-function HowToRead({ id }: { id: string }) {
+function HowToRead({ id, retained }: { id: string; retained: boolean }) {
   return (
     <div id={id} className="grid gap-y-1.5 border border-border px-3 py-2.5 text-[11px] lg:grid-cols-[72px_repeat(2,auto)] lg:justify-start lg:gap-x-8 xl:grid-cols-[72px_repeat(4,auto)]">
       <LegendGroup title="RUNS">
@@ -637,7 +704,14 @@ function HowToRead({ id }: { id: string }) {
         >
           over 3× the slowest run
         </LegendItem>
-        <LegendItem shows="pruned" title="Honcho keeps runs 30 days by default. After that a run keeps only the conclusions it created that still exist.">
+        <LegendItem
+          shows="pruned"
+          title={
+            retained
+              ? "Honcho keeps runs until the server sets DREAM_HISTORY_RETENTION_DAYS. Past that window a run keeps only the conclusions it created that still exist."
+              : "Honcho keeps runs 30 days by default. After that a run keeps only the conclusions it created that still exist."
+          }
+        >
           past retention, removals not split
         </LegendItem>
         <LegendItem shows={<span className="text-accent">new</span>}>since your last visit</LegendItem>
@@ -686,14 +760,27 @@ function RunReadError({ error, retry }: { error: Error; retry: () => void }) {
   );
 }
 
-function EmptyRuns({ filters, canSchedule, onSchedule }: { filters: DreamFilters; canSchedule: boolean; onSchedule: () => void }) {
-  if (filters.observed || filters.observer) {
+function EmptyRuns({ filters, dated, retained, canSchedule, onSchedule }: {
+  filters: DreamFilters;
+  /** A day range was applied by the server. */
+  dated: boolean;
+  /** 3.7+: history is kept unless a retention window is set. */
+  retained: boolean;
+  canSchedule: boolean;
+  onSchedule: () => void;
+}) {
+  if (filters.observed || filters.observer || dated) {
     const about = filters.observed ? <> about <span className="font-mono text-accent">{filters.observed}</span></> : null;
     const from = filters.observer ? <> from <span className="font-mono text-accent">{filters.observer}</span>&apos;s view</> : null;
+    const when = dated
+      ? filters.from && filters.to
+        ? <> started {filters.from === filters.to ? <>on {filters.from}</> : <>from {filters.from} to {filters.to}</>} (UTC)</>
+        : filters.from ? <> started on or after {filters.from} (UTC)</> : <> started on or before {filters.to} (UTC)</>
+      : null;
     return (
       <div className="flex flex-wrap items-center gap-3 py-6">
-        <p className="text-xs text-text-primary">No dreams{about}{from} in the retention window.</p>
-        <Button size="sm" variant="secondary" onClick={() => setFilters({ observed: null, observer: null })}>CLEAR_FILTERS</Button>
+        <p className="text-xs text-text-primary">No dreams{about}{from}{when}{retained ? "" : " in the retention window"}.</p>
+        <Button size="sm" variant="secondary" onClick={() => setFilters({ observed: null, observer: null, from: null, to: null })}>CLEAR_FILTERS</Button>
       </div>
     );
   }

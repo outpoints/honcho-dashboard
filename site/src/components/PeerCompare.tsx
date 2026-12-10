@@ -66,11 +66,11 @@ function PeerColumn({ peer, uid }: { peer: PeerRef; uid?: string }) {
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-text-muted tabular-nums">
           <span className="flex items-center gap-1">
             <Icon name="git-branch" size={10} />
-            {sessions.error ? "—" : sessions.data ? listTotal.format(sessions.data.total) : "…"} sessions
+            {sessions.error ? "—" : sessions.data ? listTotal.format(sessions.data.total, sessions.data.total_kind) : "…"} sessions
           </span>
           <span className="flex items-center gap-1">
             <Icon name="brain" size={10} />
-            {about.error ? "—" : about.data ? listTotal.format(about.data.total) : "…"} conclusions about
+            {about.error ? "—" : about.data ? listTotal.format(about.data.total, about.data.total_kind) : "…"} conclusions about
           </span>
         </div>
       </div>

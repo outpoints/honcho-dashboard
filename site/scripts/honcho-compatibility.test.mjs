@@ -6,9 +6,11 @@ import { honcho } from "../src/lib/honcho/client.ts";
 import { HonchoApiError } from "../src/lib/honcho/types.ts";
 
 // Response contracts from plastic-labs/honcho v3.1.0, v3.2.0–v3.2.2, v3.3.0,
-// v3.4.0, v3.5.0 and v3.6.1, src/schemas/api.py (Conclusion, Workspace, Peer) and
-// the chat routes. 3.4.0 adds a server-assigned `uid` beside the client-chosen
-// `id`; 3.5 and 3.6 leave these shapes unchanged.
+// v3.4.0, v3.5.0, v3.6.1, v3.7.0 and v3.8.0, src/schemas/api.py (Conclusion,
+// Workspace, Peer) and the chat routes. 3.4.0 adds a server-assigned `uid`
+// beside the client-chosen `id`; 3.5 and 3.6 leave these shapes unchanged;
+// 3.7.0 adds `auto` to every workspace response; 3.8.0 adds `total_kind` and
+// `next_cursor` to every offset page.
 const baseConclusion = {
   id: "conclusion-1",
   content: "Prefers morning meetings",
@@ -24,11 +26,13 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
   headers: { "content-type": "application/json" },
 });
 
-for (const version of ["3.0.12", "3.1.0", "3.1.2", "3.2.0", "3.2.1", "3.2.2", "3.3.0", "3.4.0", "3.5.0", "3.6.1"]) {
+for (const version of ["3.0.12", "3.1.0", "3.1.2", "3.2.0", "3.2.1", "3.2.2", "3.3.0", "3.4.0", "3.5.0", "3.6.1", "3.7.0", "3.8.0"]) {
   test(`dashboard SDK and raw client preserve Honcho ${version} contracts`, async (t) => {
     invalidateSdk();
     t.after(invalidateSdk);
-    const withUid = ["3.4.0", "3.5.0", "3.6.1"].includes(version);
+    const withUid = ["3.4.0", "3.5.0", "3.6.1", "3.7.0", "3.8.0"].includes(version);
+    const withAuto = ["3.7.0", "3.8.0"].includes(version);
+    const withTotalKind = version === "3.8.0";
     const attributed = !version.startsWith("3.0.") && !version.startsWith("3.1.");
     const conclusion = attributed
       ? { ...baseConclusion, source_ids: ["source-1", "source-2"], times_derived: 4 }
@@ -41,7 +45,9 @@ for (const version of ["3.0.12", "3.1.0", "3.1.2", "3.2.0", "3.2.1", "3.2.2", "3
       const path = new URL(String(url), "http://localhost").pathname.replace(/^\/api\/honcho/, "");
       const body = init.body ? JSON.parse(init.body) : undefined;
       calls.push({ path, body, headers: new Headers(init.headers) });
-      if (path === "/v3/workspaces") return json({ id: "workspace-1", ...(withUid ? { uid: "ws-uid-1" } : {}) });
+      if (path === "/v3/workspaces") {
+        return json({ id: "workspace-1", ...(withUid ? { uid: "ws-uid-1" } : {}), ...(withAuto ? { auto: false } : {}) });
+      }
       if (path === "/v3/workspaces/workspace-1/peers") {
         return json({ id: "user-1", workspace_id: "workspace-1", ...(withUid ? { uid: "peer-uid-1" } : {}) });
       }
@@ -52,7 +58,7 @@ for (const version of ["3.0.12", "3.1.0", "3.1.2", "3.2.0", "3.2.1", "3.2.2", "3
       }
       if (path.endsWith("/conclusions/query")) return json(conclusions);
       if (path.endsWith("/conclusions/list")) {
-        return json({ items: conclusions, page: 1, size: 25, total: 2, pages: 1 });
+        return json({ items: conclusions, page: 1, size: 25, total: 2, pages: 1, ...(withTotalKind ? { total_kind: "exact", next_cursor: null } : {}) });
       }
       throw new Error(`Unexpected request: ${path}`);
     });
@@ -73,10 +79,11 @@ for (const version of ["3.0.12", "3.1.0", "3.1.2", "3.2.0", "3.2.1", "3.2.2", "3
     })));
     const listed = await honcho.conclusions.list(opts, "workspace-1", { size: 25 });
     assert.deepEqual(listed.items, conclusions);
+    assert.equal(listed.total_kind, withTotalKind ? "exact" : undefined);
     assert.ok(calls.every(({ headers }) => headers.get("X-Honcho-Base-Url") === opts.baseUrl));
     const sdkCalls = calls.filter(({ path }) => !path.endsWith("/conclusions/list"));
     assert.ok(sdkCalls.every(({ headers }) => headers.get("authorization") === `Bearer ${opts.token}`));
-    assert.ok(sdkCalls.every(({ headers }) => headers.get("X-Honcho-Host")?.startsWith("honcho-typescript/2.9.0")));
+    assert.ok(sdkCalls.every(({ headers }) => headers.get("X-Honcho-Host")?.startsWith("honcho-typescript/2.11.0")));
     const query = calls.find(({ path }) => path.endsWith("/conclusions/query"));
     assert.deepEqual(query.body, {
       query: "meetings", top_k: 50,
